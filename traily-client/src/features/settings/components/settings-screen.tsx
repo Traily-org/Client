@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { ScrollView, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -10,6 +10,7 @@ import { ListRow } from "@/components/list-row";
 import { ListSection } from "@/components/list-section";
 import { ListSwitchRow } from "@/components/list-switch-row";
 import { MapModePicker } from "@/features/map";
+import { PhotoOutboxDevSection } from "@/features/photo-outbox";
 import {
     setThemePreference,
     useThemePreference,
@@ -139,6 +140,9 @@ export function SettingsScreen() {
                         />
                     </Link>
                 </ListSection>
+
+                {/* The outbox lives in the device file system: no web version. */}
+                {__DEV__ && Platform.OS !== "web" && <PhotoOutboxDevSection />}
 
                 <ListSection>
                     {/* TODO(8.1): clear the session before leaving. */}
