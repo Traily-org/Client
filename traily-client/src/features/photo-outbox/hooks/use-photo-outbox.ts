@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { describeIdentification } from "../services/describe-identification";
 import {
     listPendingPhotos,
     pickTestPhotos,
@@ -34,8 +35,10 @@ export function usePhotoOutbox() {
             run(async () => `${await pickTestPhotos()} photo(s) ajoutée(s)`),
         sendPhotos: () =>
             run(async () => {
-                const { sent, failed } = await sendPendingPhotos();
-                return `${sent} envoyée(s), ${failed} en échec`;
+                const { failed, results } = await sendPendingPhotos();
+                const lines = results.map(describeIdentification);
+                if (failed > 0) lines.push(`${failed} en échec, gardée(s)`);
+                return lines.join("\n") || "Rien à envoyer";
             }),
     };
 }

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createPhotoId, type PendingPhoto, sendPending } from "./send-pending";
+import {
+    createPhotoId,
+    type PendingPhoto,
+    photoIdOf,
+    sendPending,
+} from "./send-pending";
 
 function fakeOutbox(names: string[]) {
     const remaining = new Set(names);
@@ -15,9 +20,13 @@ describe("sendPending", () => {
     it("removes every photo once uploaded", async () => {
         const { photos, remaining } = fakeOutbox(["a.jpg", "b.jpg"]);
 
-        const report = await sendPending(photos, async () => {});
+        const report = await sendPending(photos, async (p) => p.name);
 
-        expect(report).toEqual({ sent: 2, failed: 0 });
+        expect(report).toEqual({
+            sent: 2,
+            failed: 0,
+            results: ["a.jpg", "b.jpg"],
+        });
         expect(remaining.size).toBe(0);
     });
 
@@ -28,7 +37,7 @@ describe("sendPending", () => {
             if (photo.name === "b.jpg") throw new Error("network down");
         });
 
-        expect(report).toEqual({ sent: 2, failed: 1 });
+        expect(report).toMatchObject({ sent: 2, failed: 1 });
         expect([...remaining]).toEqual(["b.jpg"]);
     });
 
@@ -50,6 +59,14 @@ describe("sendPending", () => {
 
         expect(uploaded).toEqual(["a.jpg"]);
         expect(remaining.size).toBe(0);
+    });
+});
+
+describe("photoIdOf", () => {
+    it("drops the extension", () => {
+        expect(photoIdOf("0b6c3a52-6f0e-4d5b-9a51-2f6f2f7d8c11.jpeg")).toBe(
+            "0b6c3a52-6f0e-4d5b-9a51-2f6f2f7d8c11",
+        );
     });
 });
 

@@ -1,7 +1,12 @@
 import { Directory, File, Paths } from "expo-file-system";
 
-import { uploadPhoto } from "./photo-api";
-import { createPhotoId, type SendReport, sendPending } from "./send-pending";
+import { type Identification, uploadPhoto } from "./photo-api";
+import {
+    createPhotoId,
+    photoIdOf,
+    type SendReport,
+    sendPending,
+} from "./send-pending";
 
 /**
  * Photos waiting to be sent to the backend. Kept in the document directory so
@@ -41,10 +46,16 @@ export async function pickTestPhotos(): Promise<number> {
     return picked.result.length;
 }
 
-export function sendPendingPhotos(): Promise<SendReport> {
-    const files = listPendingPhotos();
-    return sendPending(
-        files.map((file) => ({ name: file.name, remove: () => file.delete() })),
-        (photo) => uploadPhoto(photo.name),
+/** Sends every pending photo; the report holds what the AI found. */
+export function sendPendingPhotos(): Promise<
+    SendReport<Identification | null>
+> {
+    const photos = listPendingPhotos().map((file) => ({
+        name: file.name,
+        file,
+        remove: () => file.delete(),
+    }));
+    return sendPending(photos, (photo) =>
+        uploadPhoto(photo.file, photoIdOf(photo.name)),
     );
 }

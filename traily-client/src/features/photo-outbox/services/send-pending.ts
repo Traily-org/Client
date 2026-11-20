@@ -5,31 +5,40 @@ export interface PendingPhoto {
     remove(): void;
 }
 
-export interface SendReport {
+export interface SendReport<R> {
     sent: number;
     failed: number;
+    /** What each successful upload returned, in sending order. */
+    results: R[];
 }
 
 /**
  * Uploads the pending photos one by one. A photo leaves the outbox only once
  * its upload succeeded, so a failure keeps it for the next attempt.
  */
-export async function sendPending(
-    photos: readonly PendingPhoto[],
-    upload: (photo: PendingPhoto) => Promise<void>,
-): Promise<SendReport> {
-    const report: SendReport = { sent: 0, failed: 0 };
+export async function sendPending<P extends PendingPhoto, R>(
+    photos: readonly P[],
+    upload: (photo: P) => Promise<R>,
+): Promise<SendReport<R>> {
+    const report: SendReport<R> = { sent: 0, failed: 0, results: [] };
     for (const photo of photos) {
+        let result: R;
         try {
-            await upload(photo);
+            result = await upload(photo);
         } catch {
             report.failed += 1;
             continue;
         }
         photo.remove();
         report.sent += 1;
+        report.results.push(result);
     }
     return report;
+}
+
+/** The photo id: the file name without its extension. */
+export function photoIdOf(name: string): string {
+    return name.replace(/\.[^.]*$/, "");
 }
 
 /** UUID v4 used as the photo id, so a replayed upload is not duplicated. */
