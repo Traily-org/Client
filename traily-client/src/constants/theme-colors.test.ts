@@ -99,8 +99,9 @@ describe("contrast", () => {
             "danger",
             "accent",
             "difficulty-easy",
-            "difficulty-medium",
+            "difficulty-moderate",
             "difficulty-hard",
+            "difficulty-expert",
         ] as const;
         for (const role of roles) {
             expect(contrast(dark[role], dark.surface)).toBeGreaterThanOrEqual(
@@ -125,7 +126,7 @@ describe("contrast", () => {
             ).toBeGreaterThanOrEqual(3);
         }
         expect(
-            contrast(light["difficulty-medium"], light.surface),
+            contrast(light["difficulty-moderate"], light.surface),
         ).toBeGreaterThanOrEqual(3);
         for (const colors of Object.values(themeColors)) {
             expect(

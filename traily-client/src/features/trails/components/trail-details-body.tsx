@@ -116,11 +116,13 @@ export function TrailDetailsBody({
                             material="trending_up"
                             text={`${trail.elevationGainM} m D+`}
                         />
-                        <Figure
-                            ios="clock"
-                            material="schedule"
-                            text={formatDuration(trail.durationMin)}
-                        />
+                        {trail.durationMin !== null && (
+                            <Figure
+                                ios="clock"
+                                material="schedule"
+                                text={formatDuration(trail.durationMin)}
+                            />
+                        )}
                     </View>
                 </View>
             </View>

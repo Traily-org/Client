@@ -23,16 +23,22 @@ export const DIFFICULTY: Record<
         tint: "difficulty-easy-tint",
         route: "difficulty-easy-route",
     },
-    medium: {
+    moderate: {
         label: "Moyen",
-        color: "difficulty-medium",
-        tint: "difficulty-medium-tint",
-        route: "difficulty-medium-route",
+        color: "difficulty-moderate",
+        tint: "difficulty-moderate-tint",
+        route: "difficulty-moderate-route",
     },
     hard: {
         label: "Difficile",
         color: "difficulty-hard",
         tint: "difficulty-hard-tint",
         route: "difficulty-hard-route",
+    },
+    expert: {
+        label: "Expert",
+        color: "difficulty-expert",
+        tint: "difficulty-expert-tint",
+        route: "difficulty-expert-route",
     },
 };

@@ -99,8 +99,9 @@ export function TrailCard({ trail, onPress }: TrailCardProps) {
                         numberOfLines={1}
                     >
                         {formatDistance(trail.distanceKm)} ·{" "}
-                        {trail.elevationGainM} m D+ ·{" "}
-                        {formatDuration(trail.durationMin)}
+                        {trail.elevationGainM} m D+
+                        {trail.durationMin !== null &&
+                            ` · ${formatDuration(trail.durationMin)}`}
                     </Text>
                 </View>
                 <TrailSketch
