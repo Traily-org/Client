@@ -549,11 +549,3 @@ export function getHikeLayers(): TrailLayer[] {
         },
     ];
 }
-
-/**
- * Data-source attributions for the credits screen. The map also shows
- * them on-screen (see MapLegalNotices), as MapTiler's terms require.
- */
-export function getAllAttributions(): string[] {
-    return MAP_ATTRIBUTIONS.map((attribution) => attribution.label);
-}
