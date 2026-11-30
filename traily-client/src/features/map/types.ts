@@ -77,7 +77,7 @@ export interface MapHikePosition {
 /**
  * Hike shown on the home map. Running, the camera follows the walker: map
  * turned to their heading, tilted, the walker low on the screen to show the
- * way ahead, zoom kept between 14 and 18. Paused, it shows the whole route,
+ * way ahead, zoom kept between 11 and 18. Paused, it shows the whole route,
  * north up and flat, free to move.
  */
 export interface MapHike {
@@ -86,6 +86,13 @@ export interface MapHike {
     position: MapHikePosition;
     /** Part of the route already walked, drawn faded, start first. */
     walkedRoute: [number, number][];
+    /**
+     * Part of the route still ahead, from the walker's progress to the end:
+     * the camera keeps its next stretch on screen.
+     */
+    upcomingRoute: [number, number][];
+    /** The walker left the route: the camera faces their own heading. */
+    offTrail: boolean;
     /**
      * The walker's own track, as the GPS recorded it, detours included:
      * a thin line over the route, start first.

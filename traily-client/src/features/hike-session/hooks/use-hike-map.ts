@@ -43,6 +43,8 @@ export function useHikeMap(route: LngLat[] | undefined) {
                 heading: tracking.position ? tracking.heading : start.heading,
             },
             walkedRoute: sliceLine(line, 0, tracking.progressM),
+            upcomingRoute: sliceLine(line, tracking.progressM, line.length),
+            offTrail: tracking.offTrail,
             track: tracking.track,
             paused: session.status === "paused",
             following,

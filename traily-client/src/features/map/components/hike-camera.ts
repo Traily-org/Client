@@ -1,7 +1,10 @@
-import type { MapHike } from "../types";
+import type { FollowView } from "../services/hike-follow-view";
 
-/** Zoom range while the hike runs: from a neighborhood to the path. */
-export const FOLLOW_MIN_ZOOM = 14;
+/**
+ * Zoom range while the hike runs: from the whole valley around to the
+ * path.
+ */
+export const FOLLOW_MIN_ZOOM = 11;
 export const FOLLOW_MAX_ZOOM = 18;
 /**
  * Zoom the camera follows the walker at when the hike starts: as close as
@@ -73,20 +76,21 @@ export function clampFollowZoom(zoom: number): number {
 }
 
 /**
- * Camera over the walker, map turned to their heading. Entering (start,
- * resume, recenter) eases in; then each new position glides linearly.
+ * Camera over `center` (the walker, drawn onto the trail), framed by
+ * `view` (see `hike-follow-view`). Entering (start, resume, recenter)
+ * eases in; then each new position glides linearly.
  */
 export function getFollowStop(
-    hike: MapHike,
-    zoom: number,
+    center: [number, number],
+    view: FollowView,
     padding: CameraPadding,
     entering: boolean,
 ): FollowStop {
     return {
-        center: hike.position.lngLat,
-        zoom: clampFollowZoom(zoom),
-        bearing: hike.position.heading,
-        pitch: FOLLOW_PITCH,
+        center,
+        zoom: clampFollowZoom(view.zoom),
+        bearing: view.bearing,
+        pitch: view.pitch,
         padding,
         duration: entering ? FOLLOW_ENTER_DURATION : FOLLOW_STEP_DURATION,
         easing: entering ? "ease" : "linear",

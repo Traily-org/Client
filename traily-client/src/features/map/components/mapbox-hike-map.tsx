@@ -106,6 +106,7 @@ export function MapboxHikeMap({
 }: MapboxHikeMapProps) {
     const insets = useSafeAreaInsets();
     const cameraRef = useRef<Camera>(null);
+    const mapRef = useRef<MapView>(null);
     // Read by the walker's arrow, without a render.
     const mapBearing = useSharedValue(0);
     // Whether a finger moved the camera since the map last stood still.
@@ -115,13 +116,28 @@ export function MapboxHikeMap({
         hike,
         bottomOffset,
         onStopFollowing,
+        maxPitch: MAPBOX_FOLLOW_PITCH,
+        relief: {
+            exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
+            elevationAt: async (lngLat) => {
+                try {
+                    return (
+                        (await mapRef.current?.queryTerrainElevation(lngLat)) ??
+                        null
+                    );
+                } catch {
+                    // Terrain not loaded there yet.
+                    return null;
+                }
+            },
+        },
         controls: {
             follow: (stop) =>
                 cameraRef.current?.setCamera({
                     centerCoordinate: stop.center,
                     zoomLevel: stop.zoom,
                     heading: stop.bearing,
-                    pitch: MAPBOX_FOLLOW_PITCH,
+                    pitch: stop.pitch,
                     padding: toMapboxPadding(stop.padding),
                     animationDuration: stop.duration,
                     animationMode:
@@ -145,6 +161,7 @@ export function MapboxHikeMap({
 
     return (
         <MapView
+            ref={mapRef}
             style={StyleSheet.absoluteFill}
             styleURL={MAPBOX_STYLE_URL}
             scaleBarEnabled={false}

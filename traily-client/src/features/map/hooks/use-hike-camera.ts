@@ -11,6 +11,7 @@ import {
     FOLLOW_ENTER_DURATION,
     FOLLOW_MAX_ZOOM,
     FOLLOW_MIN_ZOOM,
+    FOLLOW_PITCH,
     FOLLOW_ZOOM,
     type FollowStop,
     getFollowPadding,
@@ -18,7 +19,26 @@ import {
     ROUTE_FRAME_DURATION,
 } from "../components/hike-camera";
 import { getTrailFocusPadding } from "../components/trail-focus-camera";
+import {
+    type FollowMotion,
+    type FollowView,
+    getAimBearing,
+    getLookAheadZoom,
+    getCameraDistance,
+    getMagnetCenter,
+    getReliefSamplePoints,
+    smoothFollowView,
+    startFollowMotion,
+    getVisiblePitch,
+    toReliefProfile,
+} from "../services/hike-follow-view";
 import type { MapHike } from "../types";
+
+/**
+ * Positions to wait after the map had no ground height (terrain not
+ * loaded yet), so as not to ask again every second.
+ */
+const RELIEF_RETRY_STEPS = 4;
 
 /** Camera moves of each platform's map, for the hike camera to drive. */
 export interface HikeCameraControls {
@@ -37,6 +57,20 @@ interface UseHikeCameraOptions {
     bottomOffset: number;
     controls: HikeCameraControls;
     onStopFollowing?: () => void;
+    /** Tilt while following on flat ground: the map engine's maximum. */
+    maxPitch?: number;
+    /**
+     * Ground heights of a map with a 3D terrain: the tilt then follows the
+     * relief ahead. Without it, the tilt stays at `maxPitch`.
+     */
+    relief?: HikeCameraRelief;
+}
+
+export interface HikeCameraRelief {
+    /** Ground height at a point, in meters; null while unknown. */
+    elevationAt: (lngLat: [number, number]) => Promise<number | null>;
+    /** The terrain's exaggeration, which steepens the slopes on screen. */
+    exaggeration: number;
 }
 
 /**
@@ -50,9 +84,11 @@ export function useHikeCamera({
     bottomOffset,
     controls,
     onStopFollowing,
+    maxPitch = FOLLOW_PITCH,
+    relief,
 }: UseHikeCameraOptions) {
     const insets = useSafeAreaInsets();
-    const { height } = useWindowDimensions();
+    const { width, height } = useWindowDimensions();
     const active = hike !== undefined;
     const paused = hike?.paused === true;
     const running = active && !paused;
@@ -67,19 +103,33 @@ export function useHikeCamera({
     const wasFollowingRef = useRef(false);
     // Route of the hike in progress, framed once it ends.
     const lastRouteRef = useRef<[number, number][] | null>(null);
+    // Framing of the last follow step, smoothed towards the next one.
+    const motionRef = useRef<FollowMotion | null>(null);
+    // Tilt after the relief ahead, measured after each step: the next step
+    // uses it.
+    const reliefPitchRef = useRef(maxPitch);
+    const reliefRequestRef = useRef(0);
+    // Positions to wait before measuring the relief again.
+    const reliefWaitRef = useRef(0);
     const overviewPadding = getTrailFocusPadding(insets, bottomOffset);
 
-    // Before following: a new hike starts at the starting zoom, and the
-    // effects run in order.
+    // Before following: a new hike starts afresh, and the effects run in
+    // order.
     const frame = useEffectEvent((frameRoute: [number, number][]) => {
         controls.frame(frameRoute, overviewPadding, ROUTE_FRAME_DURATION);
+    });
+    const resetFollowing = useEffectEvent(() => {
+        followZoomRef.current = FOLLOW_ZOOM;
+        reliefPitchRef.current = maxPitch;
+        reliefWaitRef.current = 0;
+        motionRef.current = null;
     });
     useEffect(() => {
         if (route) lastRouteRef.current = route;
     }, [route]);
     useEffect(() => {
         if (active) {
-            followZoomRef.current = FOLLOW_ZOOM;
+            resetFollowing();
             return;
         }
         const last = lastRouteRef.current;
@@ -87,16 +137,94 @@ export function useHikeCamera({
         if (last) frame(last);
     }, [active]);
 
+    /** Measures the ground around `center`, for the next step's tilt. */
+    const measureRelief = useEffectEvent(
+        async (center: [number, number], view: FollowView) => {
+            if (!hike || !relief) return;
+            // The terrain wasn't there lately: try again a few positions
+            // later.
+            if (reliefWaitRef.current > 0) {
+                reliefWaitRef.current--;
+                return;
+            }
+            const request = ++reliefRequestRef.current;
+            // The center's ground first: without it, nothing to compare to.
+            const here = await relief.elevationAt(center);
+            if (request !== reliefRequestRef.current) return;
+            if (here === null) {
+                reliefWaitRef.current = RELIEF_RETRY_STEPS;
+                return;
+            }
+            const cameraDistance = getCameraDistance(
+                view.zoom,
+                center[1],
+                height,
+            );
+            const { behind, ahead } = getReliefSamplePoints(
+                center,
+                view.bearing,
+                hike.upcomingRoute,
+                hike.offTrail,
+                cameraDistance,
+                maxPitch,
+            );
+            const points = [...behind, ...ahead];
+            const elevations = await Promise.all(
+                points.map(relief.elevationAt),
+            );
+            // A newer measure started meanwhile.
+            if (request !== reliefRequestRef.current) return;
+            reliefPitchRef.current = getVisiblePitch(
+                toReliefProfile(center, view.bearing, here, points, elevations),
+                cameraDistance,
+                maxPitch,
+                relief.exaggeration,
+            );
+        },
+    );
+
     const follow = useEffectEvent((entering: boolean) => {
         if (!hike) return;
+        const { lngLat, heading: walkerHeading } = hike.position;
+        const center = getMagnetCenter(
+            lngLat,
+            hike.upcomingRoute,
+            hike.offTrail,
+        );
+        const bearing = getAimBearing(
+            center,
+            walkerHeading,
+            hike.upcomingRoute,
+            hike.offTrail,
+        );
+        const pitch = relief ? reliefPitchRef.current : maxPitch;
+        const target: FollowView = {
+            bearing,
+            pitch,
+            zoom: getLookAheadZoom(
+                center,
+                hike.upcomingRoute,
+                hike.offTrail,
+                bearing,
+                pitch,
+                { width, height },
+                followZoomRef.current,
+            ),
+        };
+        const motion =
+            entering || !motionRef.current
+                ? startFollowMotion(target)
+                : smoothFollowView(motionRef.current, target);
+        motionRef.current = motion;
         controls.follow(
             getFollowStop(
-                hike,
-                followZoomRef.current,
+                center,
+                motion.view,
                 getFollowPadding(height),
                 entering,
             ),
         );
+        void measureRelief(center, motion.view);
     });
     useEffect(() => {
         if (!following) {
