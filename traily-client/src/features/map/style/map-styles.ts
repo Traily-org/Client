@@ -25,16 +25,18 @@ export const MAP_ATTRIBUTIONS = [
     },
 ] as const;
 
-export type MapMode = "trail" | "satellite" | "topo";
+export type MapMode = "trail" | "satellite" | "satellite-relief" | "topo";
 
 /**
  * MapTiler map IDs backing each mode. `outdoor-v2` already draws hiking
  * paths, contour lines and hillshade; `topo-v2` leans harder on relief;
- * `hybrid` is satellite imagery with labels and roads on top.
+ * `hybrid` is satellite imagery with labels and roads on top, which
+ * `satellite-relief` shades by the terrain (see `addReliefShading`).
  */
 const MAPTILER_MAP_IDS: Record<MapMode, string> = {
     trail: "outdoor-v2",
     satellite: "hybrid",
+    "satellite-relief": "hybrid",
     topo: "topo-v2",
 };
 
@@ -59,6 +61,7 @@ export const ROUTE_COLOR = "#d1263f";
 const ROUTE_COLORS: Record<MapMode, string> = {
     trail: ROUTE_COLOR,
     satellite: "#ff3b30",
+    "satellite-relief": "#ff3b30",
     topo: ROUTE_COLOR,
 };
 
@@ -105,25 +108,168 @@ function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
     ];
 }
 
+/** Sources of the terrain cues in `satellite-relief` mode. */
+const RELIEF_SOURCE_ID = "traily-relief";
+const CONTOURS_SOURCE_ID = "traily-contours";
+
+/**
+ * Hillshade drawn over the satellite imagery: the slopes facing away from
+ * the light darken and the ridges stand out, while the photo still shows
+ * through. A flat shading, not a 3D terrain: MapLibre Native has none.
+ * The elevation tiles stop at zoom 14 (30 m data): stretched further, the
+ * shading turns into soft blobs that don't match the photo, so it fades
+ * out as the contour lines take over.
+ */
+const RELIEF_LAYER = {
+    id: "traily-relief",
+    type: "hillshade",
+    source: RELIEF_SOURCE_ID,
+    paint: {
+        "hillshade-exaggeration": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            10,
+            0.6,
+            14,
+            0.5,
+            16.5,
+            0,
+        ],
+        "hillshade-shadow-color": "rgba(20, 24, 40, 0.6)",
+        "hillshade-highlight-color": "rgba(255, 255, 255, 0.22)",
+        "hillshade-accent-color": "rgba(20, 24, 40, 0.35)",
+    },
+};
+
+/**
+ * Contour lines over the imagery, for the relief up close: drawn as vector
+ * lines, they stay sharp at any zoom and follow every fold of the ground,
+ * bunching up on the steep slopes. Faint white so the photo stays first,
+ * every fifth line (`nth_line` 5 or 10) a little stronger.
+ */
+function getContourLayers() {
+    const index = ["in", ["get", "nth_line"], ["literal", [5, 10]]];
+    const base = {
+        type: "line",
+        source: CONTOURS_SOURCE_ID,
+        "source-layer": "contour",
+        minzoom: 12,
+        layout: { "line-join": "round" },
+    };
+    return [
+        {
+            ...base,
+            id: "traily-contour",
+            filter: ["!", index],
+            paint: {
+                "line-color": "#ffffff",
+                "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0,
+                    14,
+                    0.22,
+                    17,
+                    0.35,
+                ],
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    13,
+                    0.6,
+                    18,
+                    1.4,
+                ],
+            },
+        },
+        {
+            ...base,
+            id: "traily-contour-index",
+            filter: index,
+            paint: {
+                "line-color": "#ffffff",
+                "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0.25,
+                    14,
+                    0.4,
+                    17,
+                    0.55,
+                ],
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0.8,
+                    18,
+                    2.2,
+                ],
+            },
+        },
+    ];
+}
+
+/**
+ * Adds the terrain cues to a satellite style, right above the imagery and
+ * under the roads and labels: the hillshade from afar, the contour lines up
+ * close. Both from MapTiler (Terrain RGB, Contours), credited like the rest
+ * of MapTiler's data.
+ */
+function addReliefShading(style: StyleJSON, key: string): StyleJSON {
+    const layers = [...style.layers];
+    const imagery = layers.findLastIndex(
+        (layer) => (layer as { type?: string }).type === "raster",
+    );
+    layers.splice(imagery + 1, 0, RELIEF_LAYER, ...getContourLayers());
+    return {
+        ...style,
+        sources: {
+            ...style.sources,
+            [RELIEF_SOURCE_ID]: {
+                type: "raster-dem",
+                url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${key}`,
+                tileSize: 512,
+            },
+            [CONTOURS_SOURCE_ID]: {
+                type: "vector",
+                url: `https://api.maptiler.com/tiles/contours-v2/tiles.json?key=${key}`,
+            },
+        },
+        layers,
+    };
+}
+
 const styleCache = new Map<MapMode, Promise<StyleJSON>>();
 
 function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
     const cached = styleCache.get(mode);
     if (cached) return cached;
 
-    if (!MAPTILER_KEY) {
+    const key = MAPTILER_KEY;
+    if (!key) {
         throw new Error(
             "EXPO_PUBLIC_MAPTILER_KEY is not set (see traily-client/.env)",
         );
     }
-    const url = `https://api.maptiler.com/maps/${MAPTILER_MAP_IDS[mode]}/style.json?key=${MAPTILER_KEY}`;
+    const url = `https://api.maptiler.com/maps/${MAPTILER_MAP_IDS[mode]}/style.json?key=${key}`;
     const request = fetch(url).then(async (response) => {
         if (!response.ok) {
             throw new Error(
                 `MapTiler style "${MAPTILER_MAP_IDS[mode]}" failed to load (HTTP ${response.status})`,
             );
         }
-        return (await response.json()) as StyleJSON;
+        const style = (await response.json()) as StyleJSON;
+        return mode === "satellite-relief"
+            ? addReliefShading(style, key)
+            : style;
     });
     // Don't cache a failure — let the next mode switch retry.
     request.catch(() => styleCache.delete(mode));
