@@ -1,20 +1,19 @@
 import {
-    Atmosphere,
     Camera,
     LineLayer,
     type LineLayerStyle,
     MapView,
     MarkerView,
-    RasterDemSource,
     ShapeSource,
-    Terrain,
 } from "@rnmapbox/maps";
 import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { useBatterySaver } from "@/hooks/use-battery-saver";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 import { getBounds } from "@/utils/bounds";
 
+import { MapboxTerrain } from "./mapbox-terrain";
 import { PhotoPinMarker, ROUTE_MAP_PADDING } from "./photo-pin-marker";
 import { RouteEndMarker, RouteStartMarker } from "./route-end-marker";
 import { useMapMode } from "../hooks/use-map-mode";
@@ -22,13 +21,9 @@ import { getRouteLayers, ROUTE_SOURCE_ID } from "../style/map-styles";
 import { toMapboxLayer } from "../style/mapbox-layers";
 import {
     ensureMapboxToken,
+    getMapboxProfile,
     getMapboxStyleURL,
     hasTerrain,
-    MAPBOX_ATMOSPHERE,
-    MAPBOX_DEM_MAX_ZOOM,
-    MAPBOX_DEM_TILE_SIZE,
-    MAPBOX_DEM_URL,
-    MAPBOX_TERRAIN_EXAGGERATION,
 } from "../style/mapbox-style";
 import type { TrailRouteMapProps } from "../types";
 
@@ -56,6 +51,7 @@ export function TrailRouteMap({
 }: TrailRouteMapProps) {
     const colors = useThemeColors();
     const mode = useMapMode();
+    const profile = getMapboxProfile(useBatterySaver());
     const mapRef = useRef<MapView>(null);
     // Zoom of the initial framing, once the map has laid it out.
     const [fitZoom, setFitZoom] = useState<number | undefined>(undefined);
@@ -97,6 +93,7 @@ export function TrailRouteMap({
                 compassEnabled={false}
                 rotateEnabled={false}
                 pitchEnabled={false}
+                preferredFramesPerSecond={profile.framesPerSecond}
                 // Mapbox's logo and attribution must stay visible.
                 logoPosition={{ bottom: 8, left: 8 }}
                 attributionPosition={{ bottom: 8, left: 96 }}
@@ -120,20 +117,8 @@ export function TrailRouteMap({
                     minZoomLevel={fitZoom}
                     maxBounds={bounds}
                 />
-                {hasTerrain(mode, false) && (
-                    <RasterDemSource
-                        id="traily-dem"
-                        url={MAPBOX_DEM_URL}
-                        tileSize={MAPBOX_DEM_TILE_SIZE}
-                        maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
-                    >
-                        <Atmosphere style={MAPBOX_ATMOSPHERE} />
-                        <Terrain
-                            style={{
-                                exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
-                            }}
-                        />
-                    </RasterDemSource>
+                {hasTerrain(mode, false, profile) && (
+                    <MapboxTerrain profile={profile} />
                 )}
                 <ShapeSource
                     id={ROUTE_SOURCE_ID}

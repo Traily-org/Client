@@ -1,5 +1,4 @@
 import {
-    Atmosphere,
     Camera,
     CircleLayer,
     type CircleLayerStyle,
@@ -8,9 +7,7 @@ import {
     Logger,
     MapView,
     MarkerView,
-    RasterDemSource,
     ShapeSource,
-    Terrain,
 } from "@rnmapbox/maps";
 import * as Haptics from "expo-haptics";
 import {
@@ -29,10 +26,12 @@ import {
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useBatterySaver } from "@/hooks/use-battery-saver";
 import { getBounds } from "@/utils/bounds";
 
 import { type CameraPadding, FOLLOW_FOCUS_FROM_BOTTOM } from "./hike-camera";
 import { HikePositionMarker } from "./hike-position-marker";
+import { MapboxTerrain } from "./mapbox-terrain";
 import { PhotoPinMarker } from "./photo-pin-marker";
 import { RouteEndMarker } from "./route-end-marker";
 import {
@@ -54,13 +53,9 @@ import {
 import { type MapboxLayer, toMapboxLayer } from "../style/mapbox-layers";
 import {
     ensureMapboxToken,
+    getMapboxProfile,
     getMapboxStyleURL,
     hasTerrain,
-    MAPBOX_ATMOSPHERE,
-    MAPBOX_DEM_MAX_ZOOM,
-    MAPBOX_DEM_TILE_SIZE,
-    MAPBOX_DEM_URL,
-    MAPBOX_FOLLOW_PITCH,
     MAPBOX_TERRAIN_EXAGGERATION,
 } from "../style/mapbox-style";
 import type { MapTrail, PhotoPin, TrailyMapProps } from "../types";
@@ -222,6 +217,7 @@ export function TrailyMap({
     const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
     const mode = useMapMode();
+    const profile = getMapboxProfile(useBatterySaver());
     const mapRef = useRef<MapView>(null);
     const cameraRef = useRef<Camera>(null);
     const [mapReady, setMapReady] = useState(false);
@@ -264,7 +260,8 @@ export function TrailyMap({
                 width / 2,
                 height * (1 - FOLLOW_FOCUS_FROM_BOTTOM),
             ),
-        maxPitch: MAPBOX_FOLLOW_PITCH,
+        maxPitch: profile.followPitch,
+        pace: profile.cameraPace,
         relief: {
             exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
             elevationAt: (lngLat) => elevationAt(mapRef.current, lngLat),
@@ -325,7 +322,7 @@ export function TrailyMap({
     });
 
     const focusedTrail = trails.find((trail) => trail.id === focusedTrailId);
-    const terrain = hasTerrain(mode, hike !== undefined);
+    const terrain = hasTerrain(mode, hike !== undefined, profile);
     const ornamentBottom = insets.bottom + bottomOffset + 8;
     // The rail moves the camera while the hike runs: no free panning,
     // turning or tilting meanwhile.
@@ -376,6 +373,7 @@ export function TrailyMap({
                 styleURL={getMapboxStyleURL(mode)}
                 scaleBarEnabled={false}
                 compassEnabled={false}
+                preferredFramesPerSecond={profile.framesPerSecond}
                 scrollEnabled={freeMap}
                 rotateEnabled={freeMap}
                 pitchEnabled={freeMap}
@@ -419,21 +417,7 @@ export function TrailyMap({
                     minZoomLevel={hikeCamera.zoomRange.min}
                     maxZoomLevel={hikeCamera.zoomRange.max}
                 />
-                {terrain && (
-                    <RasterDemSource
-                        id="traily-dem"
-                        url={MAPBOX_DEM_URL}
-                        tileSize={MAPBOX_DEM_TILE_SIZE}
-                        maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
-                    >
-                        <Atmosphere style={MAPBOX_ATMOSPHERE} />
-                        <Terrain
-                            style={{
-                                exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
-                            }}
-                        />
-                    </RasterDemSource>
-                )}
+                {terrain && <MapboxTerrain profile={profile} />}
                 <ShapeSource
                     id={TRAILS_SOURCE_ID}
                     shape={toTrailsGeoJSON(

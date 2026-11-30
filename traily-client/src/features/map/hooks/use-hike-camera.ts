@@ -7,6 +7,7 @@ import { MAP_MIN_ZOOM } from "@/constants/config";
 import {
     type CameraPadding,
     clampFollowZoom,
+    DEFAULT_HIKE_CAMERA_PACE,
     DEFAULT_MAX_ZOOM,
     FOLLOW_ENTER_DURATION,
     FOLLOW_MAX_ZOOM,
@@ -16,6 +17,7 @@ import {
     type FollowStop,
     getFollowPadding,
     getFollowStop,
+    type HikeCameraPace,
     ROUTE_FRAME_DURATION,
 } from "../components/hike-camera";
 import { getTrailFocusPadding } from "../components/trail-focus-camera";
@@ -77,14 +79,6 @@ const RAIL_TURN_MS = 500;
 const RAIL_TILT_DOWN_MS = 800;
 const RAIL_TILT_UP_MS = 2000;
 /**
- * Least time between two camera moves sent to the map on the rail, in ms:
- * one every other frame. Each is a glide over the next ones, so the map
- * smooths out the frames that come late, without starting a new animation
- * on every frame.
- */
-const RAIL_SEND_INTERVAL_MS = 33;
-const RAIL_SEND_GLIDE_MS = 50;
-/**
  * Same for the gap left when the camera gets on the rail (from the walker
  * or from where it was left free): it closes without a jump.
  */
@@ -93,8 +87,6 @@ const RAIL_JOIN_MS = 250;
 const RAIL_SNAP_MS = 220;
 /** Farthest the camera can be dragged away from the route, in meters. */
 const RAIL_MAX_OFFSET_M = 5000;
-/** Least time between two relief measures on the rail, in ms. */
-const RAIL_RELIEF_INTERVAL_MS = 500;
 /**
  * Least change of the tilt the relief asks for, in degrees: smaller ones
  * come and go with each bump, and would rock the camera.
@@ -135,6 +127,8 @@ interface UseHikeCameraOptions {
      * relief ahead. Without it, the tilt stays at `maxPitch`.
      */
     relief?: HikeCameraRelief;
+    /** How often the camera measures the relief and moves on the rail. */
+    pace?: HikeCameraPace;
 }
 
 export interface HikeCameraRelief {
@@ -199,6 +193,7 @@ export function useHikeCamera({
     focusCoordinate,
     maxPitch = FOLLOW_PITCH,
     relief,
+    pace = DEFAULT_HIKE_CAMERA_PACE,
 }: UseHikeCameraOptions) {
     const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
@@ -229,6 +224,8 @@ export function useHikeCamera({
     const reliefRequestRef = useRef(0);
     // Positions to wait before measuring the relief again.
     const reliefWaitRef = useRef(0);
+    // Positions since the relief was last measured while following.
+    const reliefStepRef = useRef(0);
     // Development log of the camera's choices.
     const debugStepRef = useRef(0);
     const reliefDebugRef = useRef(
@@ -268,6 +265,7 @@ export function useHikeCamera({
         relief,
         height,
         maxPitch,
+        pace,
         running,
         following,
         onStopFollowing,
@@ -280,6 +278,7 @@ export function useHikeCamera({
             relief,
             height,
             maxPitch,
+            pace,
             running,
             following,
             onStopFollowing,
@@ -364,6 +363,7 @@ export function useHikeCamera({
         zoomRef.current = FOLLOW_ZOOM;
         reliefPitchRef.current = maxPitch;
         reliefWaitRef.current = 0;
+        reliefStepRef.current = 0;
         motionRef.current = null;
     });
     useEffect(() => {
@@ -388,7 +388,11 @@ export function useHikeCamera({
             hike.upcomingRoute,
             hike.offTrail,
         );
-        const pitch = relief ? reliefPitchRef.current : maxPitch;
+        // The max may drop meanwhile (battery saver): the relief's tilt
+        // stays under it.
+        const pitch = relief
+            ? Math.min(maxPitch, reliefPitchRef.current)
+            : maxPitch;
         const target: FollowView = {
             bearing,
             pitch,
@@ -424,12 +428,15 @@ export function useHikeCamera({
                 entering,
             ),
         );
-        void measureRelief(
-            lngLat,
-            motion.view,
-            hike.upcomingRoute,
-            hike.offTrail,
-        );
+        if (++reliefStepRef.current >= pace.reliefEverySteps) {
+            reliefStepRef.current = 0;
+            void measureRelief(
+                lngLat,
+                motion.view,
+                hike.upcomingRoute,
+                hike.offTrail,
+            );
+        }
     });
     useEffect(() => {
         if (!following) {
@@ -449,7 +456,7 @@ export function useHikeCamera({
 
     /**
      * Sends the camera move of a rail frame to the map: at most every
-     * `RAIL_SEND_INTERVAL_MS`, and not when it didn't move. A move held
+     * `pace.railSendMs`, and not when it didn't move. A move held
      * back goes with `flushRailCamera`.
      */
     function sendRailCamera(center: LngLat, view: FollowView) {
@@ -463,7 +470,7 @@ export function useHikeCamera({
             ),
             // The map keeps its zoom: a pinch may be changing it.
             zoom: undefined,
-            duration: RAIL_SEND_GLIDE_MS,
+            duration: latest.pace.railGlideMs,
             easing: "linear",
         };
         const sent = sentRef.current;
@@ -478,7 +485,7 @@ export function useHikeCamera({
                 heldStopRef.current = null;
                 return;
             }
-            if (now - sent.at < RAIL_SEND_INTERVAL_MS) {
+            if (now - sent.at < latest.pace.railSendMs) {
                 heldStopRef.current = stop;
                 return;
             }
@@ -509,7 +516,7 @@ export function useHikeCamera({
         const rail = measureRoute(latest.hike.route);
         const wantedOffset = magnetOffset(target.dragged, magnetReach());
         const wantedPitch = latest.relief
-            ? reliefPitchRef.current
+            ? Math.min(latest.maxPitch, reliefPitchRef.current)
             : latest.maxPitch;
         const previous: RailView = railViewRef.current ?? {
             distance: target.distance,
@@ -571,7 +578,7 @@ export function useHikeCamera({
         sendRailCamera(center, frameView);
 
         const now = Date.now();
-        if (now - lastRailReliefRef.current > RAIL_RELIEF_INTERVAL_MS) {
+        if (now - lastRailReliefRef.current > latest.pace.railReliefMs) {
             lastRailReliefRef.current = now;
             void measureRelief(
                 center,

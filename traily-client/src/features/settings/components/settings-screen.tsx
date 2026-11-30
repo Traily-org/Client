@@ -17,6 +17,10 @@ import {
 } from "@/features/hike-session";
 import { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "@/features/map";
 import {
+    setBatterySaverPreference,
+    useBatterySaverPreference,
+} from "@/hooks/use-battery-saver";
+import {
     setThemePreference,
     useThemePreference,
 } from "@/hooks/use-theme-preference";
@@ -52,10 +56,17 @@ const THEME_OPTIONS = [
     { value: "dark", label: "Sombre" },
 ] as const satisfies readonly ListChoiceOption<string>[];
 
+const BATTERY_SAVER_OPTIONS = [
+    { value: "auto", label: "Auto" },
+    { value: "on", label: "Activée" },
+    { value: "off", label: "Désactivée" },
+] as const satisfies readonly ListChoiceOption<string>[];
+
 /** Settings screen, opened from the gear button of the map (TRA-127). */
 export function SettingsScreen() {
     const themePreference = useThemePreference();
     const mapMode = useMapMode();
+    const batterySaver = useBatterySaverPreference();
     const simulationScenario = useSimulationScenario();
 
     return (
@@ -123,6 +134,17 @@ export function SettingsScreen() {
                         options={MAP_MODE_OPTIONS}
                         value={mapMode}
                         onChange={setMapMode}
+                    />
+                    <ListChoiceRow
+                        label="Économie de batterie"
+                        description="Carte plus sobre : moins d’images par seconde, vue moins inclinée, ni ciel ni relief 3D hors rando. Auto suit le mode économie d’énergie du téléphone."
+                        icon={{
+                            ios: "battery.25percent",
+                            material: "battery_saver",
+                        }}
+                        options={BATTERY_SAVER_OPTIONS}
+                        value={batterySaver}
+                        onChange={setBatterySaverPreference}
                     />
                     {/* Bonus feature 11.2 (TRA-75). */}
                     <ListSwitchRow

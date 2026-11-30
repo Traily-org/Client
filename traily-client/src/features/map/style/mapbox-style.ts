@@ -1,6 +1,10 @@
 import Mapbox, { type AtmosphereLayerStyle } from "@rnmapbox/maps";
 
 import type { MapMode } from "./map-styles";
+import {
+    DEFAULT_HIKE_CAMERA_PACE,
+    type HikeCameraPace,
+} from "../components/hike-camera";
 
 /**
  * Mapbox public token (`pk.…`, https://account.mapbox.com/), shipped in the
@@ -51,22 +55,78 @@ const TERRAIN_MODES: ReadonlySet<MapMode> = new Set([
     "topo",
 ]);
 
-export function hasTerrain(mode: MapMode, hiking: boolean): boolean {
-    return hiking || TERRAIN_MODES.has(mode);
+export function hasTerrain(
+    mode: MapMode,
+    hiking: boolean,
+    profile: MapboxProfile,
+): boolean {
+    return hiking || (profile.exploreTerrain && TERRAIN_MODES.has(mode));
 }
 
 /** Mapbox's elevation tiles, raising the map into a 3D terrain. */
 export const MAPBOX_DEM_URL = "mapbox://mapbox.mapbox-terrain-dem-v1";
 export const MAPBOX_DEM_TILE_SIZE = 514;
-export const MAPBOX_DEM_MAX_ZOOM = 14;
 /** Above 1 to read the relief better from the walker's height. */
 export const MAPBOX_TERRAIN_EXAGGERATION = 1.4;
 
+/** How much the native maps draw: in full, or lighter to save battery. */
+export interface MapboxProfile {
+    /**
+     * Most frames drawn per second. The full profile's 120 caps nothing
+     * in practice: the prop can't go back to unset once given.
+     */
+    framesPerSecond: number;
+    /**
+     * Tilt while following the walker: the steeper, the more tiles up to
+     * the horizon.
+     */
+    followPitch: number;
+    /** Sky and haze on the horizon. */
+    atmosphere: boolean;
+    /** Zoom of the finest elevation tiles: past it, they are stretched. */
+    demMaxZoom: number;
+    /**
+     * 3D terrain for the relief base maps outside a hike. Without it,
+     * only a hike raises the terrain.
+     */
+    exploreTerrain: boolean;
+    /** How often the hike camera measures the relief and moves. */
+    cameraPace: HikeCameraPace;
+}
+
+const FULL_PROFILE: MapboxProfile = {
+    framesPerSecond: 120,
+    // Steeper than MapLibre allowed (60°): the relief ahead rises against
+    // the sky.
+    followPitch: 72,
+    atmosphere: true,
+    demMaxZoom: 14,
+    exploreTerrain: true,
+    cameraPace: DEFAULT_HIKE_CAMERA_PACE,
+};
+
 /**
- * Tilt while following the walker: steeper than MapLibre allowed (60°),
- * the relief ahead rising against the sky.
+ * Battery saver: half the frames, a lower tilt and coarser relief (fewer
+ * tiles to load and draw), a plain sky, flat base maps outside a hike, and
+ * a hike camera that measures and moves less often.
  */
-export const MAPBOX_FOLLOW_PITCH = 72;
+const SAVER_PROFILE: MapboxProfile = {
+    framesPerSecond: 30,
+    followPitch: 60,
+    atmosphere: false,
+    demMaxZoom: 12,
+    exploreTerrain: false,
+    cameraPace: {
+        reliefEverySteps: 2,
+        railReliefMs: 1000,
+        railSendMs: 50,
+        railGlideMs: 75,
+    },
+};
+
+export function getMapboxProfile(batterySaver: boolean): MapboxProfile {
+    return batterySaver ? SAVER_PROFILE : FULL_PROFILE;
+}
 
 /** Sky and haze on the horizon, which a steep tilt brings on screen. */
 export const MAPBOX_ATMOSPHERE: AtmosphereLayerStyle = {
