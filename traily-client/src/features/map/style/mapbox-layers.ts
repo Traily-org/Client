@@ -21,6 +21,11 @@ type FilterExpression = NonNullable<ComponentProps<typeof LineLayer>["filter"]>;
 export interface MapboxLayer {
     id: string;
     type: TrailLayer["type"];
+    /**
+     * Source the layer draws: given to the layer component itself, as
+     * `ShapeSource` only hands its id to its direct children.
+     */
+    sourceID: string;
     minZoomLevel: number;
     filter: FilterExpression;
     style: LineLayerStyle | CircleLayerStyle;
@@ -42,6 +47,7 @@ export function toMapboxLayer(layer: TrailLayer): MapboxLayer {
     return {
         id: layer.id,
         type: layer.type,
+        sourceID: layer.source,
         minZoomLevel: layer.minzoom,
         filter: layer.filter as unknown as FilterExpression,
         style: style as LineLayerStyle | CircleLayerStyle,

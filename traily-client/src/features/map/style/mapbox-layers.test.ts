@@ -8,6 +8,7 @@ describe("toMapboxLayer", () => {
         const layer = toMapboxLayer(getTrailLayers("trail")[0]);
         expect(layer.id).toBe("trails-casing");
         expect(layer.type).toBe("line");
+        expect(layer.sourceID).toBe("trails");
         expect(layer.minZoomLevel).toBe(10);
         expect(layer.style).toMatchObject({
             lineColor: "#ffffff",
@@ -29,7 +30,12 @@ describe("toMapboxLayer", () => {
     });
 
     it("converts every hike layer", () => {
-        const ids = getHikeLayers().map((layer) => toMapboxLayer(layer).id);
-        expect(ids).toEqual(["hike-walked", "hike-track-casing", "hike-track"]);
+        const layers = getHikeLayers().map(toMapboxLayer);
+        expect(layers.map((layer) => layer.id)).toEqual([
+            "hike-walked",
+            "hike-track-casing",
+            "hike-track",
+        ]);
+        expect(layers.every((layer) => layer.sourceID === "hike")).toBe(true);
     });
 });

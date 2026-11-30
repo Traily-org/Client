@@ -176,10 +176,15 @@ async function trailAt(
     return found?.features.map(getTrailId).find((id) => id !== null) ?? null;
 }
 
-/** Draws a layer of the shared spec format with Mapbox's components. */
+/**
+ * Draws a layer of the shared spec format with Mapbox's components. The
+ * source id comes from the layer: `ShapeSource` only hands it to its
+ * direct children, not to the layers inside this component.
+ */
 function MapboxLayerView({ layer }: { layer: MapboxLayer }) {
     const props = {
         id: layer.id,
+        sourceID: layer.sourceID,
         filter: layer.filter,
         minZoomLevel: layer.minZoomLevel,
     };
