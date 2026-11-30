@@ -65,13 +65,26 @@ const ROUTE_COLORS: Record<MapMode, string> = {
     topo: ROUTE_COLOR,
 };
 
-function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
+/** GeoJSON source of the route on the trail sheet's map. */
+export const ROUTE_SOURCE_ID = "route";
+
+/**
+ * Layers drawing a route on the trail sheet's map: a white casing under the
+ * line, in `color` (the mode's red by default).
+ */
+export function getRouteLayers(
+    mode: MapMode,
+    color = ROUTE_COLORS[mode],
+): TrailLayer[] {
     const layout = { "line-join": "round", "line-cap": "round" };
+    const lines = ["==", ["geometry-type"], "LineString"];
     return [
         {
             id: "route-casing",
             type: "line",
-            source: "route",
+            source: ROUTE_SOURCE_ID,
+            minzoom: 0,
+            filter: lines,
             layout,
             paint: {
                 "line-color": "#ffffff",
@@ -90,7 +103,9 @@ function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
         {
             id: "route-line",
             type: "line",
-            source: "route",
+            source: ROUTE_SOURCE_ID,
+            minzoom: 0,
+            filter: lines,
             layout,
             paint: {
                 "line-color": color,
@@ -306,7 +321,7 @@ export async function getMapStyle(
         ...style,
         sources: {
             ...style.sources,
-            route: {
+            [ROUTE_SOURCE_ID]: {
                 type: "geojson",
                 data: {
                     type: "Feature",

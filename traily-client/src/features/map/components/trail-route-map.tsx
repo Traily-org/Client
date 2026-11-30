@@ -1,27 +1,52 @@
 import {
+    Atmosphere,
     Camera,
-    Map,
-    type MapRef,
-    Marker,
-    type StyleSpecification,
-} from "@maplibre/maplibre-react-native";
-import { useEffect, useRef, useState } from "react";
+    LineLayer,
+    type LineLayerStyle,
+    MapView,
+    MarkerView,
+    RasterDemSource,
+    ShapeSource,
+    Terrain,
+} from "@rnmapbox/maps";
+import { useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useThemeColors } from "@/hooks/use-theme-colors";
+import { getBounds } from "@/utils/bounds";
 
-import { MapLegalNotices } from "./map-legal-notices";
 import { PhotoPinMarker, ROUTE_MAP_PADDING } from "./photo-pin-marker";
 import { RouteEndMarker, RouteStartMarker } from "./route-end-marker";
 import { useMapMode } from "../hooks/use-map-mode";
-import { getBounds } from "@/utils/bounds";
-import { getMapStyle, SHOW_MAPTILER_LEGAL_NOTICES } from "../style/map-styles";
+import { getRouteLayers, ROUTE_SOURCE_ID } from "../style/map-styles";
+import { toMapboxLayer } from "../style/mapbox-layers";
+import {
+    ensureMapboxToken,
+    getMapboxStyleURL,
+    hasTerrain,
+    MAPBOX_ATMOSPHERE,
+    MAPBOX_DEM_MAX_ZOOM,
+    MAPBOX_DEM_TILE_SIZE,
+    MAPBOX_DEM_URL,
+    MAPBOX_TERRAIN_EXAGGERATION,
+} from "../style/mapbox-style";
 import type { TrailRouteMapProps } from "../types";
 
+/** Whether the Mapbox token is there: the sheet then shows its map. */
+function mapboxReady(): boolean {
+    try {
+        ensureMapboxToken();
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 /**
- * Map of a route, framed on the whole line, with photo pins along it. It
- * zooms in and pans, but never zooms out past that framing, nor pans the
- * route out of sight. No rotation or tilt.
+ * Map of a route, on Mapbox, framed on the whole line, with photo pins
+ * along it. It zooms in and pans, but never zooms out past that framing,
+ * nor pans the route out of sight. No rotation or tilt. The web keeps
+ * `maplibre-gl` (`trail-route-map.web.tsx`).
  */
 export function TrailRouteMap({
     route,
@@ -31,30 +56,11 @@ export function TrailRouteMap({
 }: TrailRouteMapProps) {
     const colors = useThemeColors();
     const mode = useMapMode();
-    const [mapStyle, setMapStyle] = useState<StyleSpecification | null>(null);
-    const [failed, setFailed] = useState(false);
-    const mapRef = useRef<MapRef>(null);
+    const mapRef = useRef<MapView>(null);
     // Zoom of the initial framing, once the map has laid it out.
     const [fitZoom, setFitZoom] = useState<number | undefined>(undefined);
 
-    useEffect(() => {
-        let cancelled = false;
-        getMapStyle(mode, route, color).then(
-            (style) => {
-                if (cancelled) return;
-                setFailed(false);
-                setMapStyle(style as StyleSpecification);
-            },
-            () => {
-                if (!cancelled) setFailed(true);
-            },
-        );
-        return () => {
-            cancelled = true;
-        };
-    }, [mode, route, color]);
-
-    if (!mapStyle) {
+    if (!mapboxReady()) {
         return (
             <View
                 style={[
@@ -63,72 +69,118 @@ export function TrailRouteMap({
                     { backgroundColor: colors.placeholder },
                 ]}
             >
-                {failed && (
-                    <Text
-                        style={[
-                            styles.error,
-                            { color: colors["foreground-muted"] },
-                        ]}
-                    >
-                        Carte indisponible
-                    </Text>
-                )}
+                <Text
+                    style={[
+                        styles.error,
+                        { color: colors["foreground-muted"] },
+                    ]}
+                >
+                    Carte indisponible
+                </Text>
             </View>
         );
     }
 
-    const bounds = getBounds([...route, ...pins.map((pin) => pin.lngLat)]);
+    const [west, south, east, north] = getBounds([
+        ...route,
+        ...pins.map((pin) => pin.lngLat),
+    ]);
+    const bounds = { ne: [east, north], sw: [west, south] };
 
     return (
         <View style={styles.container}>
-            <Map
-                style={styles.map}
-                mapStyle={mapStyle}
-                attribution={!SHOW_MAPTILER_LEGAL_NOTICES}
-                attributionPosition={{ bottom: 8, left: 8 }}
-                logo={false}
-                compass={false}
-                touchRotate={false}
-                touchPitch={false}
+            <MapView
                 ref={mapRef}
+                style={styles.map}
+                styleURL={getMapboxStyleURL(mode)}
+                scaleBarEnabled={false}
+                compassEnabled={false}
+                rotateEnabled={false}
+                pitchEnabled={false}
+                // Mapbox's logo and attribution must stay visible.
+                logoPosition={{ bottom: 8, left: 8 }}
+                attributionPosition={{ bottom: 8, left: 96 }}
                 onDidFinishLoadingMap={() => {
-                    void mapRef.current?.getZoom().then(setFitZoom);
+                    void mapRef.current
+                        ?.getZoom()
+                        .then(setFitZoom)
+                        .catch(() => undefined);
                 }}
             >
                 <Camera
-                    initialViewState={{ bounds, padding: ROUTE_MAP_PADDING }}
-                    minZoom={fitZoom}
+                    defaultSettings={{
+                        bounds,
+                        padding: {
+                            paddingTop: ROUTE_MAP_PADDING.top,
+                            paddingRight: ROUTE_MAP_PADDING.right,
+                            paddingBottom: ROUTE_MAP_PADDING.bottom,
+                            paddingLeft: ROUTE_MAP_PADDING.left,
+                        },
+                    }}
+                    minZoomLevel={fitZoom}
                     maxBounds={bounds}
                 />
+                {hasTerrain(mode, false) && (
+                    <RasterDemSource
+                        id="traily-dem"
+                        url={MAPBOX_DEM_URL}
+                        tileSize={MAPBOX_DEM_TILE_SIZE}
+                        maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
+                    >
+                        <Atmosphere style={MAPBOX_ATMOSPHERE} />
+                        <Terrain
+                            style={{
+                                exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
+                            }}
+                        />
+                    </RasterDemSource>
+                )}
+                <ShapeSource
+                    id={ROUTE_SOURCE_ID}
+                    shape={{
+                        type: "Feature",
+                        properties: {},
+                        geometry: { type: "LineString", coordinates: route },
+                    }}
+                >
+                    {getRouteLayers(mode, color).map((spec) => {
+                        const layer = toMapboxLayer(spec);
+                        return (
+                            <LineLayer
+                                key={layer.id}
+                                id={layer.id}
+                                filter={layer.filter}
+                                style={layer.style as LineLayerStyle}
+                            />
+                        );
+                    })}
+                </ShapeSource>
                 {/* Route ends last, so they stay above the pins. */}
                 {pins.map((pin) => (
-                    // On native, the map catches the touch and hands it to
-                    // the marker, never to a Pressable inside it.
-                    <Marker
+                    <MarkerView
                         key={pin.id}
-                        lngLat={pin.lngLat}
-                        anchor="bottom"
-                        onPress={
-                            onPressPin ? () => onPressPin(pin.id) : undefined
-                        }
+                        coordinate={pin.lngLat}
+                        anchor={{ x: 0.5, y: 1 }}
+                        allowOverlap
                     >
                         <PhotoPinMarker
                             photoUrl={pin.photoUrl}
                             label={pin.label}
-                            pressable={onPressPin !== undefined}
+                            onPress={
+                                onPressPin
+                                    ? () => onPressPin(pin.id)
+                                    : undefined
+                            }
                         />
-                    </Marker>
+                    </MarkerView>
                 ))}
-                <Marker lngLat={route[0]} anchor="center">
+                <MarkerView coordinate={route[0]} allowOverlap>
                     <RouteStartMarker color={color} />
-                </Marker>
-                <Marker lngLat={route[route.length - 1]} anchor="center">
+                </MarkerView>
+                <MarkerView coordinate={route[route.length - 1]} allowOverlap>
                     <RouteEndMarker color={color} />
-                </Marker>
-            </Map>
-            {SHOW_MAPTILER_LEGAL_NOTICES && (
-                <MapLegalNotices safeArea={false} />
-            )}
+                </MarkerView>
+            </MapView>
         </View>
     );
 }
