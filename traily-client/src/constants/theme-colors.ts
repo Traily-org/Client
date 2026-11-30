@@ -64,18 +64,21 @@ const light = {
     /** Trail difficulty: label color, then the pale background behind it. */
     "difficulty-easy": "#2f8a4f",
     "difficulty-easy-tint": "#e2f2e7",
-    "difficulty-medium": "#b87400",
-    "difficulty-medium-tint": "#fdf0d5",
+    "difficulty-moderate": "#b87400",
+    "difficulty-moderate-tint": "#fdf0d5",
     "difficulty-hard": "#c2412b",
     "difficulty-hard-tint": "#fbe2dc",
+    "difficulty-expert": "#6a3d9a",
+    "difficulty-expert-tint": "#efe6f8",
     /**
      * Trail line of each difficulty on a map, brighter than the label color,
      * over a white casing. The map stays light: read through
      * `mapOverlayColors`, same values in both schemes.
      */
     "difficulty-easy-route": "#1e9e57",
-    "difficulty-medium-route": "#e8890c",
+    "difficulty-moderate-route": "#e8890c",
     "difficulty-hard-route": "#d1263f",
+    "difficulty-expert-route": "#7b3fbf",
 } as const;
 
 /** Every color role, as used in class names (`bg-<role>`, `text-<role>`). */
@@ -110,13 +113,16 @@ export const themeColors: Record<ColorScheme, ThemeColors> = {
         shadow: "#000000",
         "difficulty-easy": "#5cc27e",
         "difficulty-easy-tint": "#1c3326",
-        "difficulty-medium": "#e3a73b",
-        "difficulty-medium-tint": "#3a2e14",
+        "difficulty-moderate": "#e3a73b",
+        "difficulty-moderate-tint": "#3a2e14",
         "difficulty-hard": "#f07a62",
         "difficulty-hard-tint": "#3e2019",
+        "difficulty-expert": "#c7a3ec",
+        "difficulty-expert-tint": "#2c2140",
         "difficulty-easy-route": light["difficulty-easy-route"],
-        "difficulty-medium-route": light["difficulty-medium-route"],
+        "difficulty-moderate-route": light["difficulty-moderate-route"],
         "difficulty-hard-route": light["difficulty-hard-route"],
+        "difficulty-expert-route": light["difficulty-expert-route"],
     },
 };
 

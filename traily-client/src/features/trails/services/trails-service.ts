@@ -54,7 +54,7 @@ const TRAILS: MockTrail[] = [
         distanceKm: 11.2,
         elevationGainM: 620,
         durationMin: 240,
-        difficulty: "medium",
+        difficulty: "moderate",
         sketch: [
             [0.1, 0.85],
             [0.25, 0.7],
@@ -311,7 +311,7 @@ const TRAILS: MockTrail[] = [
         distanceKm: 9.8,
         elevationGainM: 680,
         durationMin: 255,
-        difficulty: "medium",
+        difficulty: "moderate",
         sketch: [
             [0.15, 0.85],
             [0.2, 0.6],
