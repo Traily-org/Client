@@ -20,6 +20,7 @@ import { getBounds } from "@/utils/bounds";
 
 import { HikePositionMarker } from "./hike-position-marker";
 import { MapLegalNotices } from "./map-legal-notices";
+import { MapboxHikeMap } from "./mapbox-hike-map";
 import { PhotoPinMarker } from "./photo-pin-marker";
 import { RouteEndMarker } from "./route-end-marker";
 import {
@@ -40,6 +41,7 @@ import {
     TRAIL_TOUCH_LAYER_IDS,
     TRAILS_SOURCE_ID,
 } from "../style/map-styles";
+import { MAPBOX_HIKE_ENABLED } from "../style/mapbox-hike-style";
 import type { MapTrail, PhotoPin, TrailyMapProps } from "../types";
 
 // Shared defaults, so the data stays the same object between renders.
@@ -152,6 +154,12 @@ export function TrailyMap({
     if (!mapStyle) return <View style={styles.container} />;
 
     const focusedTrail = trails.find((trail) => trail.id === focusedTrailId);
+    // POC: Mapbox draws the hike, over this map, which keeps running below
+    // so it frames the walked route once the hike ends.
+    const mapboxHike = MAPBOX_HIKE_ENABLED ? hike : undefined;
+    const hikeTrail = trails.find(
+        (trail) => trail.id === (highlightedTrailId ?? focusedTrailId),
+    );
 
     // Frames the trail, then reports the press. During a hike, the camera
     // belongs to the hike.
@@ -293,7 +301,17 @@ export function TrailyMap({
                     </Marker>
                 )}
             </Map>
-            {SHOW_MAPTILER_LEGAL_NOTICES && (
+            {mapboxHike && (
+                <MapboxHikeMap
+                    hike={mapboxHike}
+                    routeColor={hikeTrail?.color}
+                    bottomOffset={bottomOffset}
+                    pins={pins}
+                    onPressPin={onPressPin}
+                    onStopFollowing={onStopFollowing}
+                />
+            )}
+            {SHOW_MAPTILER_LEGAL_NOTICES && !mapboxHike && (
                 <MapLegalNotices bottomOffset={bottomOffset} />
             )}
         </View>

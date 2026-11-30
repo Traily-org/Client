@@ -1,0 +1,105 @@
+diff --git a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/NativeMapViewModule.kt b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/NativeMapViewModule.kt
+index f9d694031658122bd8a0f986a423435e78e1c2ca..0c58956c0daa35630a6f1b8fbd95c5150083f311 100644
+--- a/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/NativeMapViewModule.kt
++++ b/android/src/main/java/com/rnmapbox/rnmbx/components/mapview/NativeMapViewModule.kt
+@@ -7,7 +7,7 @@ import com.facebook.react.bridge.ReadableMap
+ import com.facebook.react.bridge.WritableMap
+ import com.facebook.react.bridge.WritableNativeMap
+ import com.mapbox.bindgen.Value
+-import com.rnmapbox.rnmbx.NativeMapViewModuleSpec
++import com.rnmapbox.rnmbx.NativeRNMBXMapViewModuleSpec
+ import com.rnmapbox.rnmbx.utils.ConvertUtils
+ import com.rnmapbox.rnmbx.utils.ExpressionParser
+ import com.rnmapbox.rnmbx.utils.ViewRefTag
+@@ -17,7 +17,7 @@ import com.rnmapbox.rnmbx.utils.extensions.toScreenBox
+ import com.rnmapbox.rnmbx.utils.extensions.toScreenCoordinate
+ import com.rnmapbox.rnmbx.utils.extensions.toValueHashMap
+ 
+-class NativeMapViewModule(context: ReactApplicationContext, val viewTagResolver: ViewTagResolver) : NativeMapViewModuleSpec(context) {
++class NativeMapViewModule(context: ReactApplicationContext, val viewTagResolver: ViewTagResolver) : NativeRNMBXMapViewModuleSpec(context) {
+     private fun withMapViewOnUIThread(
+         viewRef: ViewRefTag?,
+         reject: Promise,
+diff --git a/ios/RNMBX/RNMBXMapViewModule.h b/ios/RNMBX/RNMBXMapViewModule.h
+index a826c22452dddcbf23f26691888cc0f5764a817e..7ce58023115c9eaec292e87c10e889a89b37b8cf 100644
+--- a/ios/RNMBX/RNMBXMapViewModule.h
++++ b/ios/RNMBX/RNMBXMapViewModule.h
+@@ -5,7 +5,7 @@
+ #ifdef __cplusplus
+ #import "rnmapbox_maps_specs.h"
+ 
+-@interface RNMBXMapViewModule : NSObject <NativeMapViewModuleSpec, RNMBXViewResolverDelegate>
++@interface RNMBXMapViewModule : NSObject <NativeRNMBXMapViewModuleSpec, RNMBXViewResolverDelegate>
+ @end
+ 
+ #else
+diff --git a/ios/RNMBX/RNMBXMapViewModule.mm b/ios/RNMBX/RNMBXMapViewModule.mm
+index 5c5af08faeedb610aec374d32345f63aaa2267db..5c5b016e3417ef6cf5a25da6484709000976ef19 100644
+--- a/ios/RNMBX/RNMBXMapViewModule.mm
++++ b/ios/RNMBX/RNMBXMapViewModule.mm
+@@ -158,7 +158,7 @@ RCT_EXPORT_METHOD(querySourceFeatures:(nonnull NSNumber*)viewRef sourceId:(NSStr
+ - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:
+     (const facebook::react::ObjCTurboModule::InitParams &)params
+ {
+-    return std::make_shared<facebook::react::NativeMapViewModuleSpecJSI>(params);
++    return std::make_shared<facebook::react::NativeRNMBXMapViewModuleSpecJSI>(params);
+ }
+ 
+ @end
+diff --git a/lib/module/components/MapView.js b/lib/module/components/MapView.js
+index 04d9638c51626eea3589dcbfb23cbb64d801f3c2..00e5037a06fe2df7e27065457147d72b833a569a 100644
+--- a/lib/module/components/MapView.js
++++ b/lib/module/components/MapView.js
+@@ -4,7 +4,7 @@ import React from 'react';
+ import { View, StyleSheet, NativeModules } from 'react-native';
+ import debounce from 'debounce';
+ import NativeMapView from '../specs/RNMBXMapViewNativeComponent';
+-import NativeMapViewModule from "../specs/NativeMapViewModule.js";
++import NativeMapViewModule from "../specs/NativeRNMBXMapViewModule.js";
+ import { isFunction, isAndroid } from "../utils/index.js";
+ import { getFilter } from "../utils/filterUtils.js";
+ import Logger from "../utils/Logger.js";
+diff --git a/lib/module/specs/NativeMapViewModule.js b/lib/module/specs/NativeRNMBXMapViewModule.js
+similarity index 80%
+rename from lib/module/specs/NativeMapViewModule.js
+rename to lib/module/specs/NativeRNMBXMapViewModule.js
+index edb134e35ed7ec83b913a32186bd0bfacb65e0a1..07cfba9df877f1cfb0a5831b42f085f1dd2ac4f6 100644
+--- a/lib/module/specs/NativeMapViewModule.js
++++ b/lib/module/specs/NativeRNMBXMapViewModule.js
+@@ -4,4 +4,4 @@
+ 
+ import { TurboModuleRegistry } from 'react-native';
+ export default TurboModuleRegistry.getEnforcing('RNMBXMapViewModule');
+-//# sourceMappingURL=NativeMapViewModule.js.map
+\ No newline at end of file
++//# sourceMappingURL=NativeRNMBXMapViewModule.js.map
+\ No newline at end of file
+diff --git a/lib/module/specs/NativeMapViewModule.js.map b/lib/module/specs/NativeRNMBXMapViewModule.js.map
+similarity index 100%
+rename from lib/module/specs/NativeMapViewModule.js.map
+rename to lib/module/specs/NativeRNMBXMapViewModule.js.map
+diff --git a/lib/typescript/src/specs/NativeMapViewModule.d.ts b/lib/typescript/src/specs/NativeRNMBXMapViewModule.d.ts
+similarity index 100%
+rename from lib/typescript/src/specs/NativeMapViewModule.d.ts
+rename to lib/typescript/src/specs/NativeRNMBXMapViewModule.d.ts
+diff --git a/lib/typescript/src/specs/NativeMapViewModule.d.ts.map b/lib/typescript/src/specs/NativeRNMBXMapViewModule.d.ts.map
+similarity index 100%
+rename from lib/typescript/src/specs/NativeMapViewModule.d.ts.map
+rename to lib/typescript/src/specs/NativeRNMBXMapViewModule.d.ts.map
+diff --git a/src/components/MapView.tsx b/src/components/MapView.tsx
+index 995a5feff73a0ad74b51a6ab59cddc34e74b059e..d6405f12199d0e6ae638360af9eea410da7cb6c7 100644
+--- a/src/components/MapView.tsx
++++ b/src/components/MapView.tsx
+@@ -14,7 +14,7 @@ import debounce from 'debounce';
+ import NativeMapView, {
+   type NativeMapViewActual,
+ } from '../specs/RNMBXMapViewNativeComponent';
+-import NativeMapViewModule from '../specs/NativeMapViewModule';
++import NativeMapViewModule from '../specs/NativeRNMBXMapViewModule';
+ import {
+   isFunction,
+   isAndroid,
+diff --git a/src/specs/NativeMapViewModule.ts b/src/specs/NativeRNMBXMapViewModule.ts
+similarity index 100%
+rename from src/specs/NativeMapViewModule.ts
+rename to src/specs/NativeRNMBXMapViewModule.ts
