@@ -5,7 +5,6 @@ import {
     getAimBearing,
     getFitZoom,
     getLookAheadZoom,
-    getMagnetCenter,
     getReliefSamplePoints,
     getVisiblePitch,
     lineUpTo,
@@ -118,25 +117,6 @@ describe("getLookAheadZoom", () => {
     it("keeps the chosen zoom off the trail", () => {
         const route = [at(0, 0), at(2000, 0)];
         expect(getLookAheadZoom(ORIGIN, route, true, 0, 72, SIZE, 17)).toBe(17);
-    });
-});
-
-describe("getMagnetCenter", () => {
-    const route = [at(0, 0), at(0, 200)];
-
-    it("draws the camera a little towards the trail", () => {
-        const [lng] = getMagnetCenter(at(10, 0), route, false);
-        // Pulled part of the way from 10 m east towards the route.
-        expect(lng).toBeLessThan(at(10, 0)[0]);
-        expect(lng).toBeGreaterThan(at(5, 0)[0]);
-    });
-
-    it("lets go far from the trail", () => {
-        expect(getMagnetCenter(at(25, 0), route, false)).toEqual(at(25, 0));
-    });
-
-    it("doesn't pull off the trail", () => {
-        expect(getMagnetCenter(at(10, 0), route, true)).toEqual(at(10, 0));
     });
 });
 

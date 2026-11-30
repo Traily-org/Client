@@ -9,8 +9,8 @@ import Mapbox, {
     ShapeSource,
     Terrain,
 } from "@rnmapbox/maps";
-import { type ComponentProps, useRef } from "react";
-import { StyleSheet } from "react-native";
+import { type ComponentProps, useRef, useState } from "react";
+import { PanResponder, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -69,6 +69,9 @@ function reportLoadingError(payload?: MapLoadingErrorPayload) {
     }
 }
 
+/** Points a finger moves before a drag goes to the rail, not a tap. */
+const RAIL_DRAG_SLOP = 8;
+
 const WALKED = ["==", ["get", "kind"], "walked"] as const;
 const TRACK = ["==", ["get", "kind"], "track"] as const;
 
@@ -94,7 +97,9 @@ function toMapboxPadding({ top, right, bottom, left }: CameraPadding) {
 /**
  * POC: the hike view on Mapbox, laid over the MapLibre map while a hike
  * runs, for its 3D terrain and sky. Same camera as the MapLibre hike view
- * (`useHikeCamera`), tilted further; native only, the web keeps MapLibre.
+ * (`useHikeCamera`), tilted further; while the hike runs, dragging the map
+ * slides the camera along the route (the rail). Native only, the web keeps
+ * MapLibre.
  */
 export function MapboxHikeMap({
     hike,
@@ -141,7 +146,11 @@ export function MapboxHikeMap({
                     padding: toMapboxPadding(stop.padding),
                     animationDuration: stop.duration,
                     animationMode:
-                        stop.easing === "linear" ? "linearTo" : "easeTo",
+                        stop.duration === 0
+                            ? "none"
+                            : stop.easing === "linear"
+                              ? "linearTo"
+                              : "easeTo",
                 }),
             frame: (route, padding, duration) => {
                 const [west, south, east, north] = getBounds(route);
@@ -157,116 +166,153 @@ export function MapboxHikeMap({
         },
     });
 
+    // One-finger drags slide the camera along the route while the hike
+    // runs; pinches stay with the map. Created once: the rail reads refs.
+    const [railDrag] = useState(() => {
+        const { rail } = hikeCamera;
+        let lastDy = 0;
+        return PanResponder.create({
+            onMoveShouldSetPanResponderCapture: (_, gesture) =>
+                gesture.numberActiveTouches === 1 &&
+                Math.hypot(gesture.dx, gesture.dy) > RAIL_DRAG_SLOP &&
+                rail.start(),
+            onPanResponderGrant: () => {
+                lastDy = 0;
+            },
+            onPanResponderMove: (_, gesture) => {
+                rail.move(gesture.dy - lastDy);
+                lastDy = gesture.dy;
+            },
+            onPanResponderRelease: (_, gesture) => rail.end(gesture.vy),
+            onPanResponderTerminate: () => rail.end(0),
+            onPanResponderTerminationRequest: () => false,
+        });
+    });
+
     const ornamentBottom = insets.bottom + bottomOffset + 8;
+    // The rail moves the camera while the hike runs: no free panning,
+    // turning or tilting meanwhile.
+    const freeMap = !hikeCamera.railEnabled;
 
     return (
-        <MapView
-            ref={mapRef}
-            style={StyleSheet.absoluteFill}
-            styleURL={MAPBOX_STYLE_URL}
-            scaleBarEnabled={false}
-            compassEnabled={false}
-            // Mapbox's logo and attribution must stay visible.
-            logoPosition={{ bottom: ornamentBottom, left: 8 }}
-            attributionPosition={{ bottom: ornamentBottom, left: 96 }}
-            onCameraChanged={(state) => {
-                mapBearing.set(state.properties.heading);
-                if (state.gestures.isGestureActive && !gestureRef.current) {
-                    gestureRef.current = true;
-                    hikeCamera.handleMoveStart(true);
-                }
-            }}
-            onMapLoadingError={reportLoadingError}
-            onMapIdle={(state) => {
-                hikeCamera.handleMoveEnd(
-                    state.properties.zoom,
-                    gestureRef.current,
-                );
-                gestureRef.current = false;
-            }}
-        >
-            <Camera
-                ref={cameraRef}
-                defaultSettings={{
-                    centerCoordinate: hike.position.lngLat,
-                    zoomLevel: FOLLOW_ZOOM,
-                    heading: hike.position.heading,
-                    pitch: MAPBOX_FOLLOW_PITCH,
+        <View style={StyleSheet.absoluteFill} {...railDrag.panHandlers}>
+            <MapView
+                ref={mapRef}
+                style={StyleSheet.absoluteFill}
+                styleURL={MAPBOX_STYLE_URL}
+                scaleBarEnabled={false}
+                compassEnabled={false}
+                scrollEnabled={freeMap}
+                rotateEnabled={freeMap}
+                pitchEnabled={freeMap}
+                // Mapbox's logo and attribution must stay visible.
+                logoPosition={{ bottom: ornamentBottom, left: 8 }}
+                attributionPosition={{ bottom: ornamentBottom, left: 96 }}
+                onCameraChanged={(state) => {
+                    mapBearing.set(state.properties.heading);
+                    hikeCamera.handleZoom(state.properties.zoom);
+                    if (state.gestures.isGestureActive && !gestureRef.current) {
+                        gestureRef.current = true;
+                        hikeCamera.handleMoveStart(true);
+                    }
                 }}
-                minZoomLevel={hikeCamera.zoomRange.min}
-                maxZoomLevel={hikeCamera.zoomRange.max}
-            />
-            <RasterDemSource
-                id="traily-dem"
-                url={MAPBOX_DEM_URL}
-                tileSize={MAPBOX_DEM_TILE_SIZE}
-                maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
-            >
-                <Atmosphere style={MAPBOX_ATMOSPHERE} />
-                <Terrain
-                    style={{ exaggeration: MAPBOX_TERRAIN_EXAGGERATION }}
-                />
-            </RasterDemSource>
-            <ShapeSource
-                id="traily-route"
-                shape={{
-                    type: "Feature",
-                    properties: {},
-                    geometry: { type: "LineString", coordinates: hike.route },
+                onMapLoadingError={reportLoadingError}
+                onMapIdle={(state) => {
+                    hikeCamera.handleMoveEnd(
+                        state.properties.zoom,
+                        gestureRef.current,
+                    );
+                    gestureRef.current = false;
                 }}
             >
-                <LineLayer
-                    id="traily-route-casing"
-                    style={MAPBOX_ROUTE_CASING}
+                <Camera
+                    ref={cameraRef}
+                    defaultSettings={{
+                        centerCoordinate: hike.position.lngLat,
+                        zoomLevel: FOLLOW_ZOOM,
+                        heading: hike.position.heading,
+                        pitch: MAPBOX_FOLLOW_PITCH,
+                    }}
+                    minZoomLevel={hikeCamera.zoomRange.min}
+                    maxZoomLevel={hikeCamera.zoomRange.max}
                 />
-                <LineLayer
-                    id="traily-route-line"
-                    style={getMapboxRouteLine(routeColor)}
-                />
-            </ShapeSource>
-            <ShapeSource
-                id="traily-hike"
-                shape={toHikeGeoJSON(hike.walkedRoute, hike.track)}
-            >
-                <LineLayer
-                    id="traily-hike-walked"
-                    filter={WALKED}
-                    style={MAPBOX_WALKED_LINE}
-                />
-                <LineLayer
-                    id="traily-hike-track-casing"
-                    filter={TRACK}
-                    style={MAPBOX_TRACK_CASING}
-                />
-                <LineLayer
-                    id="traily-hike-track"
-                    filter={TRACK}
-                    style={MAPBOX_TRACK_LINE}
-                />
-            </ShapeSource>
-            {pins.map((pin) => (
-                <MarkerView
-                    key={pin.id}
-                    coordinate={pin.lngLat}
-                    anchor={{ x: 0.5, y: 1 }}
-                    allowOverlap
+                <RasterDemSource
+                    id="traily-dem"
+                    url={MAPBOX_DEM_URL}
+                    tileSize={MAPBOX_DEM_TILE_SIZE}
+                    maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
                 >
-                    <PhotoPinMarker
-                        photoUrl={pin.photoUrl}
-                        label={pin.label}
-                        onPress={
-                            onPressPin ? () => onPressPin(pin.id) : undefined
-                        }
+                    <Atmosphere style={MAPBOX_ATMOSPHERE} />
+                    <Terrain
+                        style={{ exaggeration: MAPBOX_TERRAIN_EXAGGERATION }}
+                    />
+                </RasterDemSource>
+                <ShapeSource
+                    id="traily-route"
+                    shape={{
+                        type: "Feature",
+                        properties: {},
+                        geometry: {
+                            type: "LineString",
+                            coordinates: hike.route,
+                        },
+                    }}
+                >
+                    <LineLayer
+                        id="traily-route-casing"
+                        style={MAPBOX_ROUTE_CASING}
+                    />
+                    <LineLayer
+                        id="traily-route-line"
+                        style={getMapboxRouteLine(routeColor)}
+                    />
+                </ShapeSource>
+                <ShapeSource
+                    id="traily-hike"
+                    shape={toHikeGeoJSON(hike.walkedRoute, hike.track)}
+                >
+                    <LineLayer
+                        id="traily-hike-walked"
+                        filter={WALKED}
+                        style={MAPBOX_WALKED_LINE}
+                    />
+                    <LineLayer
+                        id="traily-hike-track-casing"
+                        filter={TRACK}
+                        style={MAPBOX_TRACK_CASING}
+                    />
+                    <LineLayer
+                        id="traily-hike-track"
+                        filter={TRACK}
+                        style={MAPBOX_TRACK_LINE}
+                    />
+                </ShapeSource>
+                {pins.map((pin) => (
+                    <MarkerView
+                        key={pin.id}
+                        coordinate={pin.lngLat}
+                        anchor={{ x: 0.5, y: 1 }}
+                        allowOverlap
+                    >
+                        <PhotoPinMarker
+                            photoUrl={pin.photoUrl}
+                            label={pin.label}
+                            onPress={
+                                onPressPin
+                                    ? () => onPressPin(pin.id)
+                                    : undefined
+                            }
+                        />
+                    </MarkerView>
+                ))}
+                {/* The walker, above everything else. */}
+                <MarkerView coordinate={hike.position.lngLat} allowOverlap>
+                    <HikePositionMarker
+                        heading={hike.position.heading}
+                        mapBearing={mapBearing}
                     />
                 </MarkerView>
-            ))}
-            {/* The walker, above everything else. */}
-            <MarkerView coordinate={hike.position.lngLat} allowOverlap>
-                <HikePositionMarker
-                    heading={hike.position.heading}
-                    mapBearing={mapBearing}
-                />
-            </MarkerView>
-        </MapView>
+            </MapView>
+        </View>
     );
 }

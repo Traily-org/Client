@@ -1,7 +1,7 @@
 /**
- * Where the camera looks while following the walker: drawn lightly onto
- * the trail; facing the route a little ahead, so it turns before the
- * walker does; zoomed so the route ahead stays on screen; tilted so the
+ * Where the camera looks while following the walker or riding the hike
+ * rail (see `hike-rail`): facing the route a little ahead, so it turns
+ * before the walker does; zoomed so the route ahead stays on screen; tilted so the
  * relief hides neither the walker nor the way on. Pure functions: the hike
  * camera keeps the state and smooths the moves between two positions.
  */
@@ -53,14 +53,6 @@ const RELIEF_AHEAD_DISTANCES_M = [20, 40, 60, 90, 120, 160, 220];
  * distance back at the steepest tilt.
  */
 const RELIEF_BEHIND_SHARES = [0.2, 0.4, 0.6, 0.8, 1];
-
-/**
- * Light magnet drawing the camera onto the trail: share of the gap to the
- * route it closes, and the gap past which it lets go, in meters (the
- * walker is off the trail from 20 m).
- */
-const MAGNET_PULL = 0.4;
-const MAGNET_REACH_M = 20;
 
 /** Steps of the camera between two positions (one second apart). */
 const MAX_TURN_PER_STEP = 30;
@@ -118,7 +110,7 @@ function bearingOf([east, north]: [number, number]): number {
 }
 
 /** Signed turn from bearing `a` to `b`, -180 to 180. */
-function turnBetween(a: number, b: number): number {
+export function turnBetween(a: number, b: number): number {
     return ((((b - a) % 360) + 540) % 360) - 180;
 }
 
@@ -273,31 +265,6 @@ function pointToward(
     return [
         origin[0] + (distance * Math.sin(b)) / metersPerDegreeLng,
         origin[1] + (distance * Math.cos(b)) / METERS_PER_DEGREE,
-    ];
-}
-
-/**
- * Where the camera centers: the walker, pulled a little towards the route
- * they follow, as by a light magnet. The camera then glides along the trail
- * instead of wobbling with the GPS noise; the walker's marker stays on
- * their real position. No pull off the trail.
- */
-export function getMagnetCenter(
-    position: LngLat,
-    upcomingRoute: LngLat[],
-    offTrail: boolean,
-): LngLat {
-    if (offTrail || upcomingRoute.length === 0) return position;
-    // The walker's progress on the route: where the route ahead starts.
-    const onRoute = upcomingRoute[0];
-    const [east, north] = toMeters(position, onRoute);
-    const gap = Math.hypot(east, north);
-    if (gap === 0 || gap > MAGNET_REACH_M) return position;
-    // Fades out towards the reach, so leaving the trail lets go smoothly.
-    const pull = MAGNET_PULL * (1 - gap / MAGNET_REACH_M);
-    return [
-        position[0] + (onRoute[0] - position[0]) * pull,
-        position[1] + (onRoute[1] - position[1]) * pull,
     ];
 }
 
