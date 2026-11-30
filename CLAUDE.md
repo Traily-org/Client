@@ -40,29 +40,30 @@ Unique client de la plateforme : UI, fonctions natives (GPS foreground/backgroun
 
 ## Stack
 
-| Domaine                             | Choix (versions de `package.json`)                                                                                                                                       |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Framework                           | Expo SDK 57 (`expo ~57.0.31`), React Native 0.86.3, React 19.2.3                                                                                                         |
-| Navigation                          | Expo Router 57 (routage par fichiers) ; `typedRoutes` et `reactCompiler` activés dans `app.json`                                                                         |
-| Langage                             | TypeScript ~6.0.3, `strict: true`, alias `@/*` → `src/*`                                                                                                                 |
-| Styles                              | NativeWind 4.2.6 + Tailwind 3.4 (`className`) ; couleurs par rôles (`bg-surface`, `text-foreground-muted`…), clair/sombre, définies dans `src/constants/theme-colors.ts`                                                                     |
-| Carte                               | `@maplibre/maplibre-react-native` 11 (natif), `maplibre-gl` 6 (web) ; fonds MapTiler (`outdoor-v2`, `hybrid`, `topo-v2`, ombrage du relief par `terrain-rgb-v2` et courbes de niveau `contours-v2`), plan gratuit                                 |
-| Build natif                         | development build EAS (`expo-dev-client`, `eas.json`), tâches `task build:*` qui ne reconstruisent qu'à changement d'empreinte native (`@expo/fingerprint`)             |
-| Qualité                             | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Jest + jest-expo et React Native Testing Library, CI GitHub Actions (`.github/workflows/ci.yml`)                        |
-| Paquets                             | pnpm uniquement (`packageManager: pnpm@10.13.1`) ; overrides et règles de build dans `pnpm-workspace.yaml`                                                               |
-| Dev local                           | Docker (`node:22-alpine`, Metro sur le port 8081) + Taskfile (go-task)                                                                                                   |
-| Prévus (ADR), pas encore installés  | Zustand, expo-location + expo-task-manager, expo-camera, expo-image-picker, expo-sqlite, expo-secure-store, expo-network                                                 |
+| Domaine                            | Choix (versions de `package.json`)                                                                                                                                                                                |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Framework                          | Expo SDK 57 (`expo ~57.0.31`), React Native 0.86.3, React 19.2.3                                                                                                                                                  |
+| Navigation                         | Expo Router 57 (routage par fichiers) ; `typedRoutes` et `reactCompiler` activés dans `app.json`                                                                                                                  |
+| Langage                            | TypeScript ~6.0.3, `strict: true`, alias `@/*` → `src/*`                                                                                                                                                          |
+| Styles                             | NativeWind 4.2.6 + Tailwind 3.4 (`className`) ; couleurs par rôles (`bg-surface`, `text-foreground-muted`…), clair/sombre, définies dans `src/constants/theme-colors.ts`                                          |
+| Carte                              | `@maplibre/maplibre-react-native` 11 (natif), `maplibre-gl` 6 (web) ; fonds MapTiler (`outdoor-v2`, `hybrid`, `topo-v2`, ombrage du relief par `terrain-rgb-v2` et courbes de niveau `contours-v2`), plan gratuit |
+| Build natif                        | development build EAS (`expo-dev-client`, `eas.json`), tâches `task build:*` qui ne reconstruisent qu'à changement d'empreinte native (`@expo/fingerprint`)                                                       |
+| Qualité                            | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Jest + jest-expo et React Native Testing Library, CI GitHub Actions (`.github/workflows/ci.yml`)                         |
+| Paquets                            | pnpm uniquement (`packageManager: pnpm@10.13.1`) ; overrides et règles de build dans `pnpm-workspace.yaml`                                                                                                        |
+| Dev local                          | Docker (`node:22-alpine`, Metro sur le port 8081) + Taskfile (go-task)                                                                                                                                            |
+| Prévus (ADR), pas encore installés | Zustand, expo-location + expo-task-manager, expo-camera, expo-image-picker, expo-sqlite, expo-secure-store, expo-network                                                                                          |
 
 ## Commandes
 
 Liste complète (local et Docker) : [README.md](README.md#lancer-lapplication). À retenir pour coder, depuis `traily-client/` :
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm format:check && pnpm test   # les 4 checks de la CI
-pnpm exec jest src/chemin/fichier.test.ts                      # un seul fichier de test
-pnpm exec jest -t "nom du test"                                # un seul test
-pnpm expo install <paquet>                                      # ajouter un module Expo (version alignée sur le SDK)
-pnpm expo install --check                                       # versions alignées sur le SDK 57 (--fix pour corriger)
+pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage   # les 4 checks de la CI (couverture avec seuil)
+pnpm test                                                                # tests seuls, sans couverture
+pnpm exec jest src/chemin/fichier.test.ts                                # un seul fichier de test
+pnpm exec jest -t "nom du test"                                          # un seul test
+pnpm expo install <paquet>                                               # ajouter un module Expo (version alignée sur le SDK)
+pnpm expo install --check                                                # versions alignées sur le SDK 57 (--fix pour corriger)
 ```
 
 Dans le conteneur Docker, préfixer par `docker exec traily_client_dev`.
@@ -122,13 +123,14 @@ Ce qui demande de lire plusieurs fichiers :
 - **React Compiler** activé : respecter les Rules of React ; `useMemo`/`useCallback` manuels rarement nécessaires.
 - **Nommage des fichiers** (TRA-120) : **kebab-case pour tous les fichiers**, composants compris (`traily-map.tsx`, `map-mode-switcher.tsx`, `map-styles.ts`). Le composant exporté reste en PascalCase dans le code (`export function TrailyMap`). Raisons : norme du template Expo, routes Expo Router déjà en kebab-case (ce sont des URL), et pas de conflit de casse Git entre macOS/Windows (insensibles à la casse) et Linux/CI. Tout nouveau fichier suit cette règle. Textes UI en français, code et commentaires en anglais.
 - **Git** (détail : [CONTRIBUTING.md](CONTRIBUTING.md)) : Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`), description en anglais à l'impératif et en minuscules, ex. `feat: add map screen`. Branches `feat/ fix/ chore/ docs/ test/ hotfix/` + ticket Linear (équipe `TRA`), ex. `feat/TRA-42-map-screen`. 1 ticket = 1 branche = 1 PR. **Brancher depuis `develop` et ouvrir la PR vers `develop`** (1 approbation, squash uniquement : le titre de la PR devient le message du commit, il suit donc la même convention). `main` n'accepte que des PR depuis `develop`. Capture ou vidéo dans les PR UI.
+- **Tests** (TRA-131) : Jest + `jest-expo` et React Native Testing Library, fichier `*.test.ts(x)` à côté du code testé. `jest.setup.ts` mocke pour tous les tests safe-area, worklets et Reanimated ; les modules natifs hors Expo ont un mock partagé dans `__mocks__/<paquet>` (ex. `@maplibre/maplibre-react-native`) ; `expo-router` (`useRouter`, `Link`) et les services réseau se mockent dans chaque fichier de test. Pas de snapshots, et pas d'exclusion de couverture pour atteindre le seuil (60 % lignes, instructions et fonctions, 50 % branches, bloquant en CI).
 - **Definition of Done** : exigences du ticket couvertes, CI verte, tests si nécessaire, revue par un membre, doc à jour, testé en environnement de dev.
 
 ## État actuel (23/10/2026)
 
 - **Sur `develop` après le merge de TRA-109** : squelette Expo Router qui rend bien ses routes (accueil, `auth/login`, `auth/register` en placeholder), NativeWind chargé, thème light/dark défini (non exposé à Tailwind), CI GitHub Actions, environnement Docker de dev, documentation.
 - **Apporté par `feat/map`** : carte MapLibre sur fonds MapTiler à trois modes (sentier, satellite, relief) avec un tracé et un marqueur de démo, obligations légales MapTiler, écran crédits, development build EAS automatisé par le Taskfile.
-- **Absent** : navigation (onglets, garde d'auth), client API, état global, auth, GPS, caméra, offline, tests. Pas d'icônes ni de splash propres à l'app : Expo affiche son icône par défaut, et le splash est un fond bleu uni (`assets/images/splash-icon.png` est une image transparente, à remplacer par le logo).
+- **Absent** : navigation (onglets, garde d'auth), client API, état global, auth, GPS, caméra, offline. Pas d'icônes ni de splash propres à l'app : Expo affiche son icône par défaut, et le splash est un fond bleu uni (`assets/images/splash-icon.png` est une image transparente, à remplacer par le logo).
 - **Vérifications** (`feat/map` après le merge de `develop`) :
 
 | Check                    | Résultat                                                                |
