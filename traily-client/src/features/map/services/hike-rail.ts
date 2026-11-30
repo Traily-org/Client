@@ -15,10 +15,15 @@ const METERS_PER_DEGREE = 111_320;
  * Most ground meters a dragged screen point stands for, against the flat
  * scale: the tilt stretches the ground away from the camera.
  */
-const MAX_TILT_STRETCH = 3;
+const MAX_TILT_STRETCH = 2.5;
+/**
+ * Share of that ground the camera slides by: under the finger's own
+ * scale, so the way ahead scrolls by at a readable pace.
+ */
+const RAIL_DRAG_SPEED = 0.55;
 
 /** Speed of the slide left once the finger lifts, halved every … ms. */
-export const RAIL_GLIDE_HALF_LIFE_MS = 250;
+export const RAIL_GLIDE_HALF_LIFE_MS = 200;
 
 /**
  * Screen points around the route where its magnet acts: a sideways drag
@@ -268,5 +273,5 @@ export function dragToRailMeters(
         MAX_TILT_STRETCH,
         1 / Math.cos((pitch * Math.PI) / 180),
     );
-    return points * metersPerPoint(zoom, latitude) * stretch;
+    return points * metersPerPoint(zoom, latitude) * stretch * RAIL_DRAG_SPEED;
 }

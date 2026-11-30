@@ -43,6 +43,11 @@ export const ROUTE_FRAME_DURATION = 900;
  * the hike buttons.
  */
 const FOLLOW_TOP_SHARE = 0.4;
+/**
+ * Where the followed point sits, as a share of the height from the bottom:
+ * in the middle of what the top padding leaves.
+ */
+export const FOLLOW_FOCUS_FROM_BOTTOM = (1 - FOLLOW_TOP_SHARE) / 2;
 
 export interface CameraPadding {
     top: number;
@@ -54,7 +59,8 @@ export interface CameraPadding {
 /** Camera position while following the walker. */
 export interface FollowStop {
     center: [number, number];
-    zoom: number;
+    /** Left out to keep the map's zoom, e.g. while a pinch changes it. */
+    zoom?: number;
     bearing: number;
     pitch: number;
     padding: CameraPadding;

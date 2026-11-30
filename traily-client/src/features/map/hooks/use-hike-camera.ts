@@ -465,6 +465,8 @@ export function useHikeCamera({
                 getFollowPadding(latest.height),
                 false,
             ),
+            // The map keeps its zoom: a pinch may be changing it.
+            zoom: undefined,
             // Each frame lands at once: the frames make the motion.
             duration: 0,
         });
@@ -508,6 +510,7 @@ export function useHikeCamera({
                 getFollowPadding(latest.height),
                 false,
             ),
+            zoom: undefined,
             duration: 0,
         });
         return (

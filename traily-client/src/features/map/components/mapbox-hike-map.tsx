@@ -10,13 +10,22 @@ import Mapbox, {
     Terrain,
 } from "@rnmapbox/maps";
 import { type ComponentProps, useRef, useState } from "react";
-import { PanResponder, StyleSheet, View } from "react-native";
+import {
+    PanResponder,
+    StyleSheet,
+    useWindowDimensions,
+    View,
+} from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { getBounds } from "@/utils/bounds";
 
-import { type CameraPadding, FOLLOW_ZOOM } from "./hike-camera";
+import {
+    type CameraPadding,
+    FOLLOW_FOCUS_FROM_BOTTOM,
+    FOLLOW_ZOOM,
+} from "./hike-camera";
 import { HikePositionMarker } from "./hike-position-marker";
 import { PhotoPinMarker } from "./photo-pin-marker";
 import { useHikeCamera } from "../hooks/use-hike-camera";
@@ -112,6 +121,7 @@ export function MapboxHikeMap({
     onLeaveRail,
 }: MapboxHikeMapProps) {
     const insets = useSafeAreaInsets();
+    const { width, height } = useWindowDimensions();
     const cameraRef = useRef<Camera>(null);
     const mapRef = useRef<MapView>(null);
     // Read by the walker's arrow, without a render.
@@ -184,7 +194,10 @@ export function MapboxHikeMap({
                 last = { dx: 0, dy: 0 };
             },
             onPanResponderMove: (_, gesture) => {
-                rail.move(gesture.dx - last.dx, gesture.dy - last.dy);
+                // A second finger: a pinch for the map, not a slide.
+                if (gesture.numberActiveTouches === 1) {
+                    rail.move(gesture.dx - last.dx, gesture.dy - last.dy);
+                }
                 last = { dx: gesture.dx, dy: gesture.dy };
             },
             onPanResponderRelease: (_, gesture) => rail.end(gesture.vy),
@@ -197,6 +210,16 @@ export function MapboxHikeMap({
     // The rail moves the camera while the hike runs: no free panning,
     // turning or tilting meanwhile.
     const freeMap = !hikeCamera.railEnabled;
+    // On the rail, a pinch zooms about the camera's focus (the walker's
+    // spot, at 70 % of the height) without moving the map, so the camera
+    // stays on the route.
+    const railGestures = {
+        focalPoint: {
+            x: width / 2,
+            y: height * (1 - FOLLOW_FOCUS_FROM_BOTTOM),
+        },
+        pinchPanEnabled: false,
+    };
 
     return (
         <View style={StyleSheet.absoluteFill} {...railDrag.panHandlers}>
@@ -209,6 +232,7 @@ export function MapboxHikeMap({
                 scrollEnabled={freeMap}
                 rotateEnabled={freeMap}
                 pitchEnabled={freeMap}
+                gestureSettings={freeMap ? undefined : railGestures}
                 // Mapbox's logo and attribution must stay visible.
                 logoPosition={{ bottom: ornamentBottom, left: 8 }}
                 attributionPosition={{ bottom: ornamentBottom, left: 96 }}
