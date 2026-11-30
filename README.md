@@ -92,7 +92,7 @@ pnpm start
 | `pnpm lint`                  | analyse le code avec ESLint                                        |
 | `pnpm format`                | formate le code avec Prettier (`pnpm format:check` pour vérifier)  |
 | `pnpm typecheck`             | vérifie les types TypeScript (`tsc --noEmit`)                      |
-| `pnpm test`                  | lance les tests Vitest (`pnpm test:coverage` pour la couverture)   |
+| `pnpm test`                  | lance les tests Jest (`pnpm test:coverage` pour la couverture)   |
 | `pnpm expo install <paquet>` | ajoute une dépendance Expo dans une version compatible avec le SDK |
 | `npx expo-doctor@latest`     | diagnostique la configuration et les dépendances                   |
 
@@ -143,3 +143,9 @@ Le détail des règles (nommage des branches, format des commits, PR, Definition
 ## Licence
 
 [MIT](LICENSE)
+
+## Tests frontend
+
+Jest avec `jest-expo` et React Native Testing Library couvre les fonctions pures, composants et hooks. Le preset isole les modules natifs Expo ; mocker les autres modules natifs et les appels réseau lorsque nécessaire. Ces tests ne remplacent pas une validation sur appareil. La CI utilise `pnpm test` ; la couverture (`pnpm test:coverage`) reste informative, sans seuil bloquant.
+
+Depuis `traily-client/` : `pnpm test:watch` pour le mode interactif, `pnpm exec jest chemin/vers/fichier.test.ts` pour un fichier et `pnpm test -- --runInBand` pour une exécution séquentielle.

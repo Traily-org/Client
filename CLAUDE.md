@@ -48,7 +48,7 @@ Unique client de la plateforme : UI, fonctions natives (GPS foreground/backgroun
 | Styles                              | NativeWind 4.2.6 + Tailwind 3.4 (`className`) ; couleurs par rôles (`bg-surface`, `text-foreground-muted`…), clair/sombre, définies dans `src/constants/theme-colors.ts`                                                                     |
 | Carte                               | `@maplibre/maplibre-react-native` 11 (natif), `maplibre-gl` 6 (web) ; fonds MapTiler (`outdoor-v2`, `hybrid`, `topo-v2`, ombrage du relief par `terrain-rgb-v2` et courbes de niveau `contours-v2`), plan gratuit                                 |
 | Build natif                         | development build EAS (`expo-dev-client`, `eas.json`), tâches `task build:*` qui ne reconstruisent qu'à changement d'empreinte native (`@expo/fingerprint`)             |
-| Qualité                             | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Vitest 5, CI GitHub Actions (`.github/workflows/ci.yml`)                        |
+| Qualité                             | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Jest + jest-expo et React Native Testing Library, CI GitHub Actions (`.github/workflows/ci.yml`)                        |
 | Paquets                             | pnpm uniquement (`packageManager: pnpm@10.13.1`) ; overrides et règles de build dans `pnpm-workspace.yaml`                                                               |
 | Dev local                           | Docker (`node:22-alpine`, Metro sur le port 8081) + Taskfile (go-task)                                                                                                   |
 | Prévus (ADR), pas encore installés  | Zustand, expo-location + expo-task-manager, expo-camera, expo-image-picker, expo-sqlite, expo-secure-store, expo-network                                                 |
@@ -59,8 +59,8 @@ Liste complète (local et Docker) : [README.md](README.md#lancer-lapplication). 
 
 ```bash
 pnpm typecheck && pnpm lint && pnpm format:check && pnpm test   # les 4 checks de la CI
-pnpm vitest run src/chemin/fichier.test.ts                      # un seul fichier de test
-pnpm vitest run -t "nom du test"                                # un seul test
+pnpm exec jest src/chemin/fichier.test.ts                      # un seul fichier de test
+pnpm exec jest -t "nom du test"                                # un seul test
 pnpm expo install <paquet>                                      # ajouter un module Expo (version alignée sur le SDK)
 pnpm expo install --check                                       # versions alignées sur le SDK 57 (--fix pour corriger)
 ```
@@ -156,10 +156,10 @@ Simuler une fusion sans toucher au working tree : `git merge-tree --write-tree -
 
 ## Recommandations (ordre conseillé)
 
-1. **Rendre la CI obligatoire** : ajouter les jobs `Typage (tsc)`, `Lint (ESLint)`, `Formatage (Prettier)` et `Tests (Vitest)` comme status checks requis dans le ruleset GitHub « Protect main/develop », plus `Protection main (PR uniquement depuis develop)`. Les checks n'apparaissent dans la liste qu'après une première exécution de la CI.
+1. **Rendre la CI obligatoire** : ajouter les jobs `Typage (tsc)`, `Lint (ESLint)`, `Formatage (Prettier)` et `Tests (Jest)` comme status checks requis dans le ruleset GitHub « Protect main/develop », plus `Protection main (PR uniquement depuis develop)`. Les checks n'apparaissent dans la liste qu'après une première exécution de la CI.
 2. **Carte (suite de `feat/map`)** : restreindre la clé MapTiler à l'app dans le tableau de bord (aucune restriction aujourd'hui), passer à un plan MapTiler payant avant tout usage commercial, lancer et tester le premier development build sur téléphone.
 3. **Identité de l'app** : icônes, splash et favicon dans `assets/` (puis les référencer dans `app.json`), nom « Traily ». `ios.bundleIdentifier` et `android.package` valent `com.traily.app` : à confirmer avant la première publication sur les stores.
-4. **Fondations** : navigation (onglets + `Stack.Protected` pour l'auth), tokens de thème dans Tailwind (couleurs faites, TRA-126 ; restent espacements, rayons, typographie), client API typé avec mocks (en attendant les endpoints nécessaires côté backend), Zustand + `expo-secure-store`, choix du lanceur de tests (Jest + `jest-expo` recommandé pour les composants : Quality Plan, preset du SDK, et `expo-router/testing-library` repose sur `jest` ; Vitest en `node` ne couvre que les fonctions pures), règle ESLint `@typescript-eslint/no-explicit-any`.
+4. **Fondations** : navigation (onglets + `Stack.Protected` pour l'auth), tokens de thème dans Tailwind (couleurs faites, TRA-126 ; restent espacements, rayons, typographie), client API typé avec mocks (en attendant les endpoints nécessaires côté backend), Zustand + `expo-secure-store`, règle ESLint `@typescript-eslint/no-explicit-any`.
 5. **Features MVP** (backlog `Must`) : GPS et traces, photo géolocalisée, collections, profil. Voir [doc/frontend-roadmap.md](doc/frontend-roadmap.md).
 
 ## Pièges connus
