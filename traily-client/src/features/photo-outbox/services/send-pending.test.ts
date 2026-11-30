@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    contentTypeOf,
     createPhotoId,
     type PendingPhoto,
-    photoIdOf,
     sendPending,
 } from "./send-pending";
 
@@ -77,11 +77,18 @@ describe("sendPending", () => {
     });
 });
 
-describe("photoIdOf", () => {
-    it("drops the extension", () => {
-        expect(photoIdOf("0b6c3a52-6f0e-4d5b-9a51-2f6f2f7d8c11.jpeg")).toBe(
-            "0b6c3a52-6f0e-4d5b-9a51-2f6f2f7d8c11",
-        );
+describe("contentTypeOf", () => {
+    it("maps the extensions the API accepts", () => {
+        expect(contentTypeOf("a.jpg")).toBe("image/jpeg");
+        expect(contentTypeOf("a.JPEG")).toBe("image/jpeg");
+        expect(contentTypeOf("a.png")).toBe("image/png");
+        expect(contentTypeOf("a.webp")).toBe("image/webp");
+        expect(contentTypeOf("a.heic")).toBe("image/heic");
+    });
+
+    it("refuses other types", () => {
+        expect(() => contentTypeOf("a.gif")).toThrow();
+        expect(() => contentTypeOf("noextension")).toThrow();
     });
 });
 

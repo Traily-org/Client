@@ -5,8 +5,8 @@
  */
 import { type SentPhoto, sendPhoto } from "./photo-api";
 import {
+    contentTypeOf,
     createPhotoId,
-    photoIdOf,
     type SendReport,
     sendPending,
 } from "./send-pending";
@@ -52,11 +52,12 @@ export function sendPendingPhotos(): Promise<SendReport<SentPhoto>> {
     }));
     return sendPending(photos, async (photo) => {
         const identification = await sendPhoto(
-            photoIdOf(photo.name),
+            contentTypeOf(photo.name),
             photo.blob.size,
-            async (url) => {
-                const response = await fetch(url, {
-                    method: "PUT",
+            async (upload) => {
+                const response = await fetch(upload.url, {
+                    method: upload.method,
+                    headers: upload.headers,
                     body: photo.blob,
                 });
                 return response.status;

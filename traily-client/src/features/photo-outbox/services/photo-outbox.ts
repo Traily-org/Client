@@ -2,8 +2,8 @@ import { Directory, File, Paths, UploadType } from "expo-file-system";
 
 import { type SentPhoto, sendPhoto } from "./photo-api";
 import {
+    contentTypeOf,
     createPhotoId,
-    photoIdOf,
     type SendReport,
     sendPending,
 } from "./send-pending";
@@ -68,11 +68,12 @@ export function sendPendingPhotos(): Promise<SendReport<SentPhoto>> {
     }));
     return sendPending(photos, async (photo) => {
         const identification = await sendPhoto(
-            photoIdOf(photo.name),
+            contentTypeOf(photo.name),
             photo.file.size,
-            async (url) => {
-                const put = await photo.file.upload(url, {
-                    httpMethod: "PUT",
+            async (upload) => {
+                const put = await photo.file.upload(upload.url, {
+                    httpMethod: upload.method as "PUT",
+                    headers: upload.headers,
                     uploadType: UploadType.BINARY_CONTENT,
                 });
                 return put.status;

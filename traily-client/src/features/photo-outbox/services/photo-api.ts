@@ -29,8 +29,17 @@ export interface SentPhoto {
  */
 const CONFIRM_TIMEOUT_MS = 45_000;
 
-interface UploadUrlDto {
-    upload_url: string;
+/** The presigned request that sends the file straight to the storage. */
+export interface PhotoUpload {
+    method: string;
+    url: string;
+    /** Signed headers: send exactly these, the storage refuses anything else. */
+    headers: Record<string, string>;
+}
+
+interface RequestUploadDto {
+    photo: { id: string };
+    upload: PhotoUpload;
 }
 
 interface ConfirmDto {
@@ -39,28 +48,32 @@ interface ConfirmDto {
 }
 
 /**
- * Sends one outbox photo: asks the API for an upload URL, lets `put` send the
- * file there (native or web), then confirms it, which runs the species
- * identification. `put` returns the HTTP status of the upload.
+ * Sends one outbox photo: asks the API for a presigned upload, lets `put`
+ * send the file with it (native or web), then confirms it, which runs the
+ * species identification. `put` returns the HTTP status of the upload.
+ * shortcut: the API picks the photo id, so a retry after a lost confirm answer uploads the photo again; send a client id once the API accepts one.
  */
 export async function sendPhoto(
-    id: string,
+    contentType: string,
     sizeBytes: number,
-    put: (uploadUrl: string) => Promise<number>,
+    put: (upload: PhotoUpload) => Promise<number>,
 ): Promise<Identification | null> {
     if (API_MOCK) return fakeUpload();
 
-    const { upload_url } = await apiClient.request<UploadUrlDto>(
-        "/photos/upload-url",
-        { method: "POST", body: { id, size_bytes: sizeBytes } },
+    const { photo, upload } = await apiClient.request<RequestUploadDto>(
+        "/photos",
+        {
+            method: "POST",
+            body: { content_type: contentType, size_bytes: sizeBytes },
+        },
     );
-    const status = await put(upload_url);
+    const status = await put(upload);
     if (status < 200 || status >= 300) {
         throw new Error(`storage refused the photo (${status})`);
     }
     const { identification } = await apiClient.request<ConfirmDto>(
-        `/photos/${id}/confirm`,
-        { method: "PATCH", timeoutMs: CONFIRM_TIMEOUT_MS },
+        `/photos/${photo.id}/confirm`,
+        { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
     );
     return identification;
 }
