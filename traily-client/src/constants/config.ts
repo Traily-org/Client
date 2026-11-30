@@ -16,3 +16,8 @@ export const API_URL =
 export const API_TIMEOUT_MS = 15_000;
 /** Use in-memory fakes instead of the backend (no auth endpoints yet). */
 export const API_MOCK = process.env.EXPO_PUBLIC_API_MOCK === "true";
+/**
+ * Whether the app asks to sign in. Off for now: the app opens on the map
+ * without a session. Set back to true to restore the login.
+ */
+export const AUTH_REQUIRED = false;
