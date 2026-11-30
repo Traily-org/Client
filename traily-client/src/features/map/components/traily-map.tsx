@@ -131,8 +131,11 @@ export function TrailyMap({
         if (mapReady && framedTrailId) frameTrailOnce(framedTrailId);
     }, [framedTrailId, mapReady]);
 
+    // POC: while Mapbox draws the hike over this map, this camera stands
+    // still below, as on a pause (it still frames the walked route once the
+    // hike ends): two cameras following the walker would load the phone.
     const hikeCamera = useHikeCamera({
-        hike,
+        hike: MAPBOX_HIKE_ENABLED && hike ? { ...hike, paused: true } : hike,
         bottomOffset,
         onStopFollowing,
         controls: {

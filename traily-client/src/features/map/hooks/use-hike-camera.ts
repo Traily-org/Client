@@ -77,10 +77,13 @@ const RAIL_TURN_MS = 500;
 const RAIL_TILT_DOWN_MS = 800;
 const RAIL_TILT_UP_MS = 2000;
 /**
- * Each frame on the rail is a short glide of this many ms, rather than a
- * jump: the map smooths out the frames that come late.
+ * Least time between two camera moves sent to the map on the rail, in ms:
+ * one every other frame. Each is a glide over the next ones, so the map
+ * smooths out the frames that come late, without starting a new animation
+ * on every frame.
  */
-const RAIL_FRAME_GLIDE_MS = 100;
+const RAIL_SEND_INTERVAL_MS = 33;
+const RAIL_SEND_GLIDE_MS = 50;
 /**
  * Same for the gap left when the camera gets on the rail (from the walker
  * or from where it was left free): it closes without a jump.
@@ -253,6 +256,10 @@ export function useHikeCamera({
     // Gap between where the camera was when it got on the rail and its
     // place on the rail, in degrees, closing over the next frames.
     const joinGapRef = useRef<LngLat>([0, 0]);
+    // Last camera move sent to the map on the rail, and the one held back
+    // in between, sent when the camera comes to rest.
+    const sentRef = useRef<{ at: number; stop: FollowStop } | null>(null);
+    const heldStopRef = useRef<FollowStop | null>(null);
 
     // What the rail reads between renders: its moves run outside them.
     const latestRef = useRef({
@@ -511,18 +518,7 @@ export function useHikeCamera({
             pitch: view.pitch,
             zoom: zoomRef.current,
         };
-        latest.controls.follow({
-            ...getFollowStop(
-                center,
-                frameView,
-                getFollowPadding(latest.height),
-                false,
-            ),
-            // The map keeps its zoom: a pinch may be changing it.
-            zoom: undefined,
-            duration: RAIL_FRAME_GLIDE_MS,
-            easing: "linear",
-        });
+        sendRailCamera(center, frameView);
 
         const now = Date.now();
         if (now - lastRailReliefRef.current > RAIL_RELIEF_INTERVAL_MS) {
@@ -545,12 +541,61 @@ export function useHikeCamera({
     }
 
     /**
+     * Sends the camera move of a rail frame to the map: at most every
+     * `RAIL_SEND_INTERVAL_MS`, and not when it didn't move. A move held
+     * back goes with `flushRailCamera`.
+     */
+    function sendRailCamera(center: LngLat, view: FollowView) {
+        const latest = latestRef.current;
+        const stop: FollowStop = {
+            ...getFollowStop(
+                center,
+                view,
+                getFollowPadding(latest.height),
+                false,
+            ),
+            // The map keeps its zoom: a pinch may be changing it.
+            zoom: undefined,
+            duration: RAIL_SEND_GLIDE_MS,
+            easing: "linear",
+        };
+        const sent = sentRef.current;
+        const now = Date.now();
+        if (sent) {
+            const still =
+                Math.abs(sent.stop.center[0] - center[0]) < 1e-8 &&
+                Math.abs(sent.stop.center[1] - center[1]) < 1e-8 &&
+                Math.abs(turnBetween(sent.stop.bearing, view.bearing)) < 0.05 &&
+                Math.abs(sent.stop.pitch - view.pitch) < 0.05;
+            if (still) {
+                heldStopRef.current = null;
+                return;
+            }
+            if (now - sent.at < RAIL_SEND_INTERVAL_MS) {
+                heldStopRef.current = stop;
+                return;
+            }
+        }
+        heldStopRef.current = null;
+        sentRef.current = { at: now, stop };
+        latest.controls.follow(stop);
+    }
+
+    /** Sends the last move held back: the camera comes to rest there. */
+    function flushRailCamera() {
+        const held = heldStopRef.current;
+        if (!held) return;
+        heldStopRef.current = null;
+        sentRef.current = { at: Date.now(), stop: held };
+        latestRef.current.controls.follow(held);
+    }
+
+    /**
      * Moves the camera `elapsed` ms closer to where the finger put it off
      * the rail. True once it got there.
      */
     function moveFree(elapsed: number): boolean {
         const target = freeTargetRef.current;
-        const latest = latestRef.current;
         if (!target) return true;
         const previous = freeViewRef.current ?? target;
         const center: LngLat = [
@@ -558,16 +603,9 @@ export function useHikeCamera({
             chase(previous[1], target[1], elapsed, RAIL_FOLLOW_MS),
         ];
         freeViewRef.current = center;
-        latest.controls.follow({
-            ...getFollowStop(
-                center,
-                { ...freeLookRef.current, zoom: zoomRef.current },
-                getFollowPadding(latest.height),
-                false,
-            ),
-            zoom: undefined,
-            duration: RAIL_FRAME_GLIDE_MS,
-            easing: "linear",
+        sendRailCamera(center, {
+            ...freeLookRef.current,
+            zoom: zoomRef.current,
         });
         return (
             Math.abs(target[0] - center[0]) < 1e-7 &&
@@ -589,6 +627,7 @@ export function useHikeCamera({
             if (draggingRef.current || !landed) {
                 scheduleRailFrame();
             } else {
+                flushRailCamera();
                 freeTargetRef.current = null;
                 freeViewRef.current = null;
                 lastFrameRef.current = 0;
@@ -640,6 +679,7 @@ export function useHikeCamera({
         ) {
             scheduleRailFrame();
         } else {
+            flushRailCamera();
             lastFrameRef.current = 0;
         }
     }
@@ -681,6 +721,8 @@ export function useHikeCamera({
         freeViewRef.current = null;
         leftRailRef.current = false;
         joinGapRef.current = [0, 0];
+        sentRef.current = null;
+        heldStopRef.current = null;
     }
 
     // Back on the walker (recentered, paused, over): off the rail.
