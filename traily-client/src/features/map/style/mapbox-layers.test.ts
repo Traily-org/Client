@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+
+import { getHikeLayers, getTrailLayers } from "./map-styles";
+import { toMapboxLayer } from "./mapbox-layers";
+
+describe("toMapboxLayer", () => {
+    it("merges paint and layout into one camel-cased style", () => {
+        const layer = toMapboxLayer(getTrailLayers("trail")[0]);
+        expect(layer.id).toBe("trails-casing");
+        expect(layer.type).toBe("line");
+        expect(layer.minZoomLevel).toBe(10);
+        expect(layer.style).toMatchObject({
+            lineColor: "#ffffff",
+            lineJoin: "round",
+            lineCap: "round",
+        });
+        expect(Object.keys(layer.style)).not.toContain("line-color");
+    });
+
+    it("keeps the expressions and the filter as they are", () => {
+        const spec = getTrailLayers("satellite")[2];
+        const layer = toMapboxLayer(spec);
+        expect(layer.type).toBe("circle");
+        expect(layer.filter).toEqual(spec.filter);
+        expect(layer.style).toMatchObject({
+            circleStrokeOpacity: spec.paint["circle-stroke-opacity"],
+            circleColor: spec.paint["circle-color"],
+        });
+    });
+
+    it("converts every hike layer", () => {
+        const ids = getHikeLayers().map((layer) => toMapboxLayer(layer).id);
+        expect(ids).toEqual(["hike-walked", "hike-track-casing", "hike-track"]);
+    });
+});
