@@ -54,6 +54,16 @@ tasks:
         cmds:
             - pnpm format:check
 
+    test:
+        desc: run the Jest test suite
+        cmds:
+            - pnpm test
+
+    test:coverage:
+        desc: run the tests with coverage (fails under the threshold)
+        cmds:
+            - pnpm test:coverage
+
     docker:dev:
         desc: run the Expo dev server in Docker, removing the container on stop
         cmds:
