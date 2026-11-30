@@ -44,7 +44,7 @@ Toutes les commandes se lancent depuis `traily-client/`.
 
 ### Development build
 
-Version d'Expo Go propre à Traily, qui embarque ses modules natifs (MapLibre). Elle se construit dans le cloud EAS et s'installe sur le téléphone ; le code JavaScript lui est ensuite servi par Metro, comme avec Expo Go.
+Version d'Expo Go propre à Traily, qui embarque ses modules natifs (Mapbox). Elle se construit dans le cloud EAS et s'installe sur le téléphone ; le code JavaScript lui est ensuite servi par Metro, comme avec Expo Go.
 
 Une fois par poste :
 
@@ -104,8 +104,9 @@ Les variables se placent dans `traily-client/.env`, qui n'est pas versionné. Se
 
 | Variable                             | Rôle                                                                                                                                                |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EXPO_PUBLIC_MAPTILER_KEY`           | clé [MapTiler](https://cloud.maptiler.com/account/keys/) des fonds de carte, à restreindre à l'app dans le tableau de bord MapTiler                 |
-| `EXPO_PUBLIC_MAPTILER_LEGAL_NOTICES` | logo MapTiler + attribution toujours visible sur la carte. Obligatoire avec le plan gratuit : ne mettre `false` qu'avec un plan payant ou un accord |
+| `EXPO_PUBLIC_MAPBOX_TOKEN`           | jeton public [Mapbox](https://account.mapbox.com/) (`pk.…`) des cartes natives, à restreindre à l'app dans le tableau de bord Mapbox. Le compte doit avoir un moyen de paiement pour l'imagerie et le relief |
+| `EXPO_PUBLIC_MAPTILER_KEY`           | clé [MapTiler](https://cloud.maptiler.com/account/keys/) des fonds de la carte web (développement), à restreindre à l'app dans le tableau de bord MapTiler |
+| `EXPO_PUBLIC_MAPTILER_LEGAL_NOTICES` | logo MapTiler + attribution toujours visible sur la carte web. Obligatoire avec le plan gratuit : ne mettre `false` qu'avec un plan payant ou un accord |
 | `REACT_NATIVE_PACKAGER_HOSTNAME`     | IP LAN du poste, pour atteindre Metro dans Docker depuis un téléphone                                                                               |
 
 Après un changement de `.env`, relancer Metro avec `task start -- --clear` : les valeurs sont figées dans le bundle.
