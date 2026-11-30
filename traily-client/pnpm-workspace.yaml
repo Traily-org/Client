@@ -3,6 +3,3 @@ ignoredBuiltDependencies:
 
 overrides:
     react-native-css-interop: 0.2.7
-
-patchedDependencies:
-    "@rnmapbox/maps@10.3.19": patches/@rnmapbox__maps@10.3.19.patch

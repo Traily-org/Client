@@ -293,15 +293,13 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
 }
 
 /**
- * Resolves to a plain style spec object for the given mode: the MapTiler
- * style, with `route` appended on top as a GeoJSON source and its line
- * layers when given, in `routeColor` (the mode's red by default). Fetched
- * (rather than handing MapLibre the style URL) so the route can be part of
- * the style itself on both platforms. Not typed against either
- * `maplibre-gl`'s or `@maplibre/maplibre-react-native`'s
- * `StyleSpecification` (the two packages pin different, nominally
- * incompatible versions of `@maplibre/maplibre-gl-style-spec`) — cast to the
- * right one at each platform-specific call site.
+ * Resolves to a plain style spec object for the given mode, for the web
+ * map (`maplibre-gl`; the native maps draw Mapbox's styles, see
+ * `mapbox-style`): the MapTiler style, with `route` appended on top as a
+ * GeoJSON source and its line layers when given, in `routeColor` (the
+ * mode's red by default). Fetched (rather than handing the map the style
+ * URL) so the route can be part of the style itself. Loosely typed: cast to
+ * `maplibre-gl`'s `StyleSpecification` at the call site.
  */
 export async function getMapStyle(
     mode: MapMode,

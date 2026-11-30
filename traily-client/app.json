@@ -26,7 +26,6 @@
                     "imageWidth": 200
                 }
             ],
-            "@maplibre/maplibre-react-native",
             "@rnmapbox/maps",
             "expo-secure-store"
         ],
