@@ -41,13 +41,14 @@ export function PhotoPinMarker({
     photoUrl,
     label,
     onPress,
-    pressable = onPress !== undefined,
+    pressable,
 }: PhotoPinMarkerProps) {
+    const readAsButton = pressable ?? onPress !== undefined;
     return (
         <Pressable
             onPress={onPress}
             disabled={!onPress}
-            accessibilityRole={pressable ? "imagebutton" : "image"}
+            accessibilityRole={readAsButton ? "imagebutton" : "image"}
             accessibilityLabel={label}
             style={styles.container}
         >

@@ -448,6 +448,56 @@ export function useHikeCamera({
     }
 
     /**
+     * Sends the camera move of a rail frame to the map: at most every
+     * `RAIL_SEND_INTERVAL_MS`, and not when it didn't move. A move held
+     * back goes with `flushRailCamera`.
+     */
+    function sendRailCamera(center: LngLat, view: FollowView) {
+        const latest = latestRef.current;
+        const stop: FollowStop = {
+            ...getFollowStop(
+                center,
+                view,
+                getFollowPadding(latest.height),
+                false,
+            ),
+            // The map keeps its zoom: a pinch may be changing it.
+            zoom: undefined,
+            duration: RAIL_SEND_GLIDE_MS,
+            easing: "linear",
+        };
+        const sent = sentRef.current;
+        const now = Date.now();
+        if (sent) {
+            const still =
+                Math.abs(sent.stop.center[0] - center[0]) < 1e-8 &&
+                Math.abs(sent.stop.center[1] - center[1]) < 1e-8 &&
+                Math.abs(turnBetween(sent.stop.bearing, view.bearing)) < 0.05 &&
+                Math.abs(sent.stop.pitch - view.pitch) < 0.05;
+            if (still) {
+                heldStopRef.current = null;
+                return;
+            }
+            if (now - sent.at < RAIL_SEND_INTERVAL_MS) {
+                heldStopRef.current = stop;
+                return;
+            }
+        }
+        heldStopRef.current = null;
+        sentRef.current = { at: now, stop };
+        latest.controls.follow(stop);
+    }
+
+    /** Sends the last move held back: the camera comes to rest there. */
+    function flushRailCamera() {
+        const held = heldStopRef.current;
+        if (!held) return;
+        heldStopRef.current = null;
+        sentRef.current = { at: Date.now(), stop: held };
+        latestRef.current.controls.follow(held);
+    }
+
+    /**
      * Moves the camera `elapsed` ms closer to where the finger put it on
      * the rail, facing along the route, tilted over its relief. True once
      * it got there.
@@ -541,56 +591,6 @@ export function useHikeCamera({
     }
 
     /**
-     * Sends the camera move of a rail frame to the map: at most every
-     * `RAIL_SEND_INTERVAL_MS`, and not when it didn't move. A move held
-     * back goes with `flushRailCamera`.
-     */
-    function sendRailCamera(center: LngLat, view: FollowView) {
-        const latest = latestRef.current;
-        const stop: FollowStop = {
-            ...getFollowStop(
-                center,
-                view,
-                getFollowPadding(latest.height),
-                false,
-            ),
-            // The map keeps its zoom: a pinch may be changing it.
-            zoom: undefined,
-            duration: RAIL_SEND_GLIDE_MS,
-            easing: "linear",
-        };
-        const sent = sentRef.current;
-        const now = Date.now();
-        if (sent) {
-            const still =
-                Math.abs(sent.stop.center[0] - center[0]) < 1e-8 &&
-                Math.abs(sent.stop.center[1] - center[1]) < 1e-8 &&
-                Math.abs(turnBetween(sent.stop.bearing, view.bearing)) < 0.05 &&
-                Math.abs(sent.stop.pitch - view.pitch) < 0.05;
-            if (still) {
-                heldStopRef.current = null;
-                return;
-            }
-            if (now - sent.at < RAIL_SEND_INTERVAL_MS) {
-                heldStopRef.current = stop;
-                return;
-            }
-        }
-        heldStopRef.current = null;
-        sentRef.current = { at: now, stop };
-        latest.controls.follow(stop);
-    }
-
-    /** Sends the last move held back: the camera comes to rest there. */
-    function flushRailCamera() {
-        const held = heldStopRef.current;
-        if (!held) return;
-        heldStopRef.current = null;
-        sentRef.current = { at: Date.now(), stop: held };
-        latestRef.current.controls.follow(held);
-    }
-
-    /**
      * Moves the camera `elapsed` ms closer to where the finger put it off
      * the rail. True once it got there.
      */
@@ -613,8 +613,11 @@ export function useHikeCamera({
         );
     }
 
-    function railFrame(now: number) {
-        frameRef.current = null;
+    /**
+     * Moves the camera one frame on the rail, or off it during a drag.
+     * True while it has further to go.
+     */
+    function railFrame(now: number): boolean {
         const elapsed = lastFrameRef.current
             ? Math.min(64, now - lastFrameRef.current)
             : 16;
@@ -624,22 +627,19 @@ export function useHikeCamera({
         // the map takes the drags back.
         if (freeTargetRef.current) {
             const landed = moveFree(elapsed);
-            if (draggingRef.current || !landed) {
-                scheduleRailFrame();
-            } else {
-                flushRailCamera();
-                freeTargetRef.current = null;
-                freeViewRef.current = null;
-                lastFrameRef.current = 0;
-            }
-            return;
+            if (draggingRef.current || !landed) return true;
+            flushRailCamera();
+            freeTargetRef.current = null;
+            freeViewRef.current = null;
+            lastFrameRef.current = 0;
+            return false;
         }
 
         const target = railTargetRef.current;
         const latest = latestRef.current;
         if (target === null || !latest.hike) {
             lastFrameRef.current = 0;
-            return;
+            return false;
         }
 
         let { distance, dragged } = target;
@@ -677,17 +677,22 @@ export function useHikeCamera({
             springing ||
             !settled
         ) {
-            scheduleRailFrame();
-        } else {
-            flushRailCamera();
-            lastFrameRef.current = 0;
+            return true;
         }
+        flushRailCamera();
+        lastFrameRef.current = 0;
+        return false;
     }
 
+    /** Runs the rail's frames until the camera comes to rest. */
     function scheduleRailFrame() {
-        if (frameRef.current === null) {
-            frameRef.current = requestAnimationFrame(railFrame);
-        }
+        if (frameRef.current !== null) return;
+        const step = (now: number) => {
+            frameRef.current = railFrame(now)
+                ? requestAnimationFrame(step)
+                : null;
+        };
+        frameRef.current = requestAnimationFrame(step);
     }
 
     /**

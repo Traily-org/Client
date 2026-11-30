@@ -125,6 +125,62 @@ function toMapboxBounds(route: [number, number][]) {
     return { ne: [east, north], sw: [west, south] };
 }
 
+// The map's queries, kept out of the component: the React Compiler can't
+// compile a component with a try/catch around conditional code.
+
+/** Ground point under a screen point, null while unknown. */
+async function coordinateAt(
+    map: MapView | null,
+    x: number,
+    y: number,
+): Promise<[number, number] | null> {
+    if (!map) return null;
+    try {
+        const [lng, lat] = await map.getCoordinateFromView([x, y]);
+        return [lng, lat];
+    } catch {
+        return null;
+    }
+}
+
+/** Ground height at a point, in meters; null where the terrain isn't loaded. */
+async function elevationAt(
+    map: MapView | null,
+    lngLat: [number, number],
+): Promise<number | null> {
+    if (!map) return null;
+    try {
+        return await map.queryTerrainElevation(lngLat);
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Trail drawn within `TRAIL_HIT_RADIUS` of a screen point, if any: a finger
+ * is wider than a line.
+ */
+async function trailAt(
+    map: MapView | null,
+    x: number,
+    y: number,
+): Promise<string | null> {
+    if (!map) return null;
+    const r = TRAIL_HIT_RADIUS;
+    let found: Awaited<ReturnType<MapView["queryRenderedFeaturesInRect"]>>;
+    try {
+        found = await map.queryRenderedFeaturesInRect(
+            [y - r, x - r, y + r, x + r],
+            [],
+            TRAIL_TOUCH_LAYER_IDS,
+        );
+    } catch {
+        // The map went away meanwhile.
+        return null;
+    }
+    return found?.features.map(getTrailId).find((id) => id !== null) ?? null;
+}
+
 /** Draws a layer of the shared spec format with Mapbox's components. */
 function MapboxLayerView({ layer }: { layer: MapboxLayer }) {
     const props = {
@@ -202,31 +258,16 @@ export function TrailyMap({
         onStopFollowing,
         onLeaveRail,
         // The ground under the walker's spot on screen.
-        focusCoordinate: async () => {
-            try {
-                const point = await mapRef.current?.getCoordinateFromView([
-                    width / 2,
-                    height * (1 - FOLLOW_FOCUS_FROM_BOTTOM),
-                ]);
-                return point ? [point[0], point[1]] : null;
-            } catch {
-                return null;
-            }
-        },
+        focusCoordinate: () =>
+            coordinateAt(
+                mapRef.current,
+                width / 2,
+                height * (1 - FOLLOW_FOCUS_FROM_BOTTOM),
+            ),
         maxPitch: MAPBOX_FOLLOW_PITCH,
         relief: {
             exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
-            elevationAt: async (lngLat) => {
-                try {
-                    return (
-                        (await mapRef.current?.queryTerrainElevation(lngLat)) ??
-                        null
-                    );
-                } catch {
-                    // Terrain not loaded there yet.
-                    return null;
-                }
-            },
+            elevationAt: (lngLat) => elevationAt(mapRef.current, lngLat),
         },
         controls: {
             follow: (stop) =>
@@ -309,23 +350,9 @@ export function TrailyMap({
         onPressTrail?.(trailId);
     }
 
-    // A finger is wider than a line: look for a trail around the press.
     async function handleLongPress(x: number, y: number) {
-        const r = TRAIL_HIT_RADIUS;
-        try {
-            const found = await mapRef.current?.queryRenderedFeaturesInRect(
-                [y - r, x - r, y + r, x + r],
-                [],
-                TRAIL_TOUCH_LAYER_IDS,
-            );
-            const trailId = found?.features
-                .map(getTrailId)
-                .find((id) => id !== null);
-            if (trailId)
-                pressTrail(trailId, Haptics.ImpactFeedbackStyle.Medium);
-        } catch {
-            // The map went away meanwhile.
-        }
+        const trailId = await trailAt(mapRef.current, x, y);
+        if (trailId) pressTrail(trailId, Haptics.ImpactFeedbackStyle.Medium);
     }
 
     function reportViewport(
