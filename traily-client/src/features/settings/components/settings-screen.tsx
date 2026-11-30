@@ -16,6 +16,7 @@ import {
     useSimulationScenario,
 } from "@/features/hike-session";
 import { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "@/features/map";
+import { PhotoOutboxDevSection } from "@/features/photo-outbox";
 import {
     setThemePreference,
     useThemePreference,
@@ -168,6 +169,8 @@ export function SettingsScreen() {
                         />
                     </Link>
                 </ListSection>
+
+                {__DEV__ && <PhotoOutboxDevSection />}
 
                 <ListSection>
                     {/* The root guard then shows the login screen. */}
