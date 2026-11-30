@@ -1,7 +1,9 @@
 import {
     getTrailDetails,
     getTrailRoute,
+    getRecommendedTrails,
     getTrailsInArea,
+    searchTrails,
 } from "./trails-service";
 
 describe("getTrailRoute", () => {
@@ -41,5 +43,23 @@ describe("getTrailsInArea", () => {
 
     it("finds nothing far from every trail", () => {
         expect(getTrailsInArea([2.2, 48.8, 2.4, 48.9])).toEqual([]);
+    });
+});
+
+describe("searchTrails", () => {
+    const ids = (query: string) => searchTrails(query).map((trail) => trail.id);
+
+    it("matches names and locations regardless of case, accents and spaces", () => {
+        expect(ids("CHERE")).toEqual(["roc-de-chere"]);
+        expect(ids("talloires")).toEqual(["roc-de-chere", "cascade-angon"]);
+        expect(ids("  semnoz  ")).toEqual(["semnoz"]);
+    });
+
+    it("finds nothing for an unknown place", () => {
+        expect(ids("chamonix")).toEqual([]);
+    });
+
+    it("recommends every trail", () => {
+        expect(getRecommendedTrails()).toHaveLength(7);
     });
 });
