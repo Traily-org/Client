@@ -188,4 +188,17 @@ describe("createApiClient", () => {
         expect(error).toBeInstanceOf(ApiError);
         expect(error).toMatchObject({ code: "timeout" });
     });
+
+    it("lets a request wait longer than the default timeout", async () => {
+        const { client } = setup(
+            memoryTokens(),
+            () =>
+                new Promise((resolve) =>
+                    setTimeout(() => resolve(json(200, { data: "slow" })), 100),
+                ),
+        );
+        await expect(client.request("/x", { timeoutMs: 200 })).resolves.toBe(
+            "slow",
+        );
+    });
 });

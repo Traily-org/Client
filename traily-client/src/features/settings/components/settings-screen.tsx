@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Platform, ScrollView } from "react-native";
+import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -170,8 +170,7 @@ export function SettingsScreen() {
                     </Link>
                 </ListSection>
 
-                {/* The outbox lives in the device file system: no web version. */}
-                {__DEV__ && Platform.OS !== "web" && <PhotoOutboxDevSection />}
+                {__DEV__ && <PhotoOutboxDevSection />}
 
                 <ListSection>
                     {/* The root guard then shows the login screen. */}

@@ -29,7 +29,11 @@ export async function sendPending<P extends PendingPhoto, R>(
             report.failed += 1;
             continue;
         }
-        photo.remove();
+        try {
+            photo.remove();
+        } catch {
+            // Already uploaded: a leftover is re-sent later, and ids make that idempotent.
+        }
         report.sent += 1;
         report.results.push(result);
     }

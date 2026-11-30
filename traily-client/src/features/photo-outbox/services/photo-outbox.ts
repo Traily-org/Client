@@ -1,6 +1,6 @@
-import { Directory, File, Paths } from "expo-file-system";
+import { Directory, File, Paths, UploadType } from "expo-file-system";
 
-import { type Identification, uploadPhoto } from "./photo-api";
+import { type SentPhoto, sendPhoto } from "./photo-api";
 import {
     createPhotoId,
     photoIdOf,
@@ -18,6 +18,18 @@ const OUTBOX = new Directory(Paths.document, "photo-outbox");
 function outbox(): Directory {
     if (!OUTBOX.exists) OUTBOX.create({ intermediates: true });
     return OUTBOX;
+}
+
+/**
+ * Sent photos land here instead of being deleted, so the result screen can
+ * still show them.
+ * shortcut: kept until the system clears the cache; switch to a server read URL with the herbarium.
+ */
+const SENT = new Directory(Paths.cache, "photo-outbox-sent");
+
+function sent(): Directory {
+    if (!SENT.exists) SENT.create({ intermediates: true });
+    return SENT;
 }
 
 export function listPendingPhotos(): File[] {
@@ -47,15 +59,25 @@ export async function pickTestPhotos(): Promise<number> {
 }
 
 /** Sends every pending photo; the report holds what the AI found. */
-export function sendPendingPhotos(): Promise<
-    SendReport<Identification | null>
-> {
+export function sendPendingPhotos(): Promise<SendReport<SentPhoto>> {
     const photos = listPendingPhotos().map((file) => ({
         name: file.name,
         file,
-        remove: () => file.delete(),
+        remove: () =>
+            file.moveSync(new File(sent(), file.name), { overwrite: true }),
     }));
-    return sendPending(photos, (photo) =>
-        uploadPhoto(photo.file, photoIdOf(photo.name)),
-    );
+    return sendPending(photos, async (photo) => {
+        const identification = await sendPhoto(
+            photoIdOf(photo.name),
+            photo.file.size,
+            async (url) => {
+                const put = await photo.file.upload(url, {
+                    httpMethod: "PUT",
+                    uploadType: UploadType.BINARY_CONTENT,
+                });
+                return put.status;
+            },
+        );
+        return { photoUri: new File(sent(), photo.name).uri, identification };
+    });
 }

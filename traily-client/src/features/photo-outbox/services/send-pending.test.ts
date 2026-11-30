@@ -41,6 +41,21 @@ describe("sendPending", () => {
         expect([...remaining]).toEqual(["b.jpg"]);
     });
 
+    it("counts an uploaded photo as sent even if removing it fails", async () => {
+        const { photos } = fakeOutbox(["a.jpg", "b.jpg"]);
+        photos[0].remove = () => {
+            throw new Error("disk error");
+        };
+
+        const report = await sendPending(photos, async (p) => p.name);
+
+        expect(report).toEqual({
+            sent: 2,
+            failed: 0,
+            results: ["a.jpg", "b.jpg"],
+        });
+    });
+
     it("sends a kept photo on the next attempt, only once", async () => {
         const { photos, remaining } = fakeOutbox(["a.jpg"]);
         const uploaded: string[] = [];

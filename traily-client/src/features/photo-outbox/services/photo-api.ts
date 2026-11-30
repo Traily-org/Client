@@ -1,5 +1,3 @@
-import { File, UploadType } from "expo-file-system";
-
 import { API_MOCK } from "@/constants/config";
 import { apiClient } from "@/lib/api";
 
@@ -19,6 +17,18 @@ export interface Identification {
     }[];
 }
 
+/** A sent photo, still viewable on the device, with what the AI found. */
+export interface SentPhoto {
+    photoUri: string;
+    identification: Identification | null;
+}
+
+/**
+ * Confirm waits for the species identification, which the backend allows up
+ * to 30 s: wait a bit longer than that.
+ */
+const CONFIRM_TIMEOUT_MS = 45_000;
+
 interface UploadUrlDto {
     upload_url: string;
 }
@@ -29,29 +39,28 @@ interface ConfirmDto {
 }
 
 /**
- * Sends one outbox photo: asks the API for an upload URL, PUTs the file to
- * object storage, then confirms it, which runs the species identification.
+ * Sends one outbox photo: asks the API for an upload URL, lets `put` send the
+ * file there (native or web), then confirms it, which runs the species
+ * identification. `put` returns the HTTP status of the upload.
  */
-export async function uploadPhoto(
-    file: File,
+export async function sendPhoto(
     id: string,
+    sizeBytes: number,
+    put: (uploadUrl: string) => Promise<number>,
 ): Promise<Identification | null> {
     if (API_MOCK) return fakeUpload();
 
     const { upload_url } = await apiClient.request<UploadUrlDto>(
         "/photos/upload-url",
-        { method: "POST", body: { id, size_bytes: file.size } },
+        { method: "POST", body: { id, size_bytes: sizeBytes } },
     );
-    const put = await file.upload(upload_url, {
-        httpMethod: "PUT",
-        uploadType: UploadType.BINARY_CONTENT,
-    });
-    if (put.status < 200 || put.status >= 300) {
-        throw new Error(`storage refused the photo (${put.status})`);
+    const status = await put(upload_url);
+    if (status < 200 || status >= 300) {
+        throw new Error(`storage refused the photo (${status})`);
     }
     const { identification } = await apiClient.request<ConfirmDto>(
         `/photos/${id}/confirm`,
-        { method: "PATCH" },
+        { method: "PATCH", timeoutMs: CONFIRM_TIMEOUT_MS },
     );
     return identification;
 }

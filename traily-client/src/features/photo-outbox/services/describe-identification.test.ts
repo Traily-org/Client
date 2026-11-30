@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { describeIdentification } from "./describe-identification";
+import {
+    describeIdentification,
+    otherProposals,
+} from "./describe-identification";
 import type { Identification } from "./photo-api";
 
 const daisy: Identification = {
@@ -47,5 +50,47 @@ describe("describeIdentification", () => {
         expect(describeIdentification(null)).toBe(
             "Identification indisponible",
         );
+    });
+});
+
+describe("otherProposals", () => {
+    const three = [
+        { species: "Bellis perennis", common_name: "Pâquerette", score: 0.9 },
+        {
+            species: "Leucanthemum vulgare",
+            common_name: "Marguerite",
+            score: 0.06,
+        },
+        { species: "Taraxacum officinale", common_name: null, score: 0.03 },
+    ];
+
+    it("lists the other proposals, without the recognised species", () => {
+        expect(otherProposals({ ...daisy, alternatives: three })).toEqual(
+            three.slice(1),
+        );
+    });
+
+    it("keeps at most two proposals", () => {
+        const four = [
+            ...three,
+            { species: "X y", common_name: null, score: 0.01 },
+        ];
+        expect(otherProposals({ ...daisy, alternatives: four })).toHaveLength(
+            2,
+        );
+    });
+
+    it("skips the lead proposal when the AI abstains", () => {
+        const abstained = {
+            ...daisy,
+            species: null,
+            abstained: true,
+            alternatives: three,
+        };
+        expect(otherProposals(abstained)).toEqual(three.slice(1));
+    });
+
+    it("has nothing to propose when identification is unavailable", () => {
+        expect(otherProposals(null)).toEqual([]);
     });
 });

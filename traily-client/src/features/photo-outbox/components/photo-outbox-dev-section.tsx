@@ -2,11 +2,18 @@ import { ListRow } from "@/components/list-row";
 import { ListSection } from "@/components/list-section";
 
 import { usePhotoOutbox } from "../hooks/use-photo-outbox";
+import { IdentificationCard } from "./identification-card";
 
 /** Dev tools to test the photo path without the camera (TRA-139). */
 export function PhotoOutboxDevSection() {
-    const { pendingCount, busy, lastReport, addTestPhotos, sendPhotos } =
-        usePhotoOutbox();
+    const {
+        pendingCount,
+        busy,
+        lastReport,
+        sentPhotos,
+        addTestPhotos,
+        sendPhotos,
+    } = usePhotoOutbox();
 
     return (
         <ListSection title="Développement">
@@ -27,6 +34,9 @@ export function PhotoOutboxDevSection() {
                 disabled={busy || pendingCount === 0}
                 onPress={sendPhotos}
             />
+            {sentPhotos.map((sent) => (
+                <IdentificationCard key={sent.photoUri} sent={sent} />
+            ))}
         </ListSection>
     );
 }

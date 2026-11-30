@@ -28,6 +28,8 @@ export interface RequestOptions {
     body?: unknown;
     /** Defaults to true: sends the access token and refreshes it on 401. */
     auth?: boolean;
+    /** Overrides the client timeout, for slow endpoints. */
+    timeoutMs?: number;
 }
 
 export interface ApiClient {
@@ -94,9 +96,10 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         method: string,
         body: unknown,
         accessToken: string | null,
+        timeoutMs = config.timeoutMs,
     ): Promise<Response> {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), config.timeoutMs);
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
         const headers: Record<string, string> = { Accept: "application/json" };
         if (body !== undefined) headers["Content-Type"] = "application/json";
         if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -155,17 +158,23 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         path: string,
         options: RequestOptions = {},
     ): Promise<T> {
-        const { method = "GET", body, auth = true } = options;
+        const { method = "GET", body, auth = true, timeoutMs } = options;
         const token = auth
             ? ((await config.tokens.get())?.accessToken ?? null)
             : null;
 
-        let response = await send(path, method, body, token);
+        let response = await send(path, method, body, token, timeoutMs);
 
         if (response.status === 401 && auth) {
             if (await refreshOnce()) {
                 const retryToken = (await config.tokens.get())?.accessToken;
-                response = await send(path, method, body, retryToken ?? null);
+                response = await send(
+                    path,
+                    method,
+                    body,
+                    retryToken ?? null,
+                    timeoutMs,
+                );
             }
             if (response.status === 401) {
                 await config.tokens.clear();
