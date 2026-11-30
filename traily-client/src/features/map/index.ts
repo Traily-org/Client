@@ -6,6 +6,7 @@ export {
 export { TrailRouteMap } from "./components/trail-route-map";
 export { TrailyMap } from "./components/traily-map";
 export { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "./hooks/use-map-mode";
+export { setMapThreeD, useMapThreeD } from "./hooks/use-map-three-d";
 export { getAllAttributions } from "./style/map-attributions";
 export { getMapStyle, type MapMode } from "./style/map-styles";
 export type {

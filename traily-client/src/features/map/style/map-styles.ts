@@ -25,19 +25,18 @@ export const MAP_ATTRIBUTIONS = [
     },
 ] as const;
 
-export type MapMode = "trail" | "satellite" | "satellite-relief" | "topo";
+/** Base map: relief (topographic) or satellite imagery. */
+export type MapMode = "topo" | "satellite";
 
 /**
- * MapTiler map IDs backing each mode. `outdoor-v2` already draws hiking
- * paths, contour lines and hillshade; `topo-v2` leans harder on relief;
- * `hybrid` is satellite imagery with labels and roads on top, which
- * `satellite-relief` shades by the terrain (see `addReliefShading`).
+ * MapTiler map IDs backing each mode on the web. `topo-v2` draws hiking
+ * paths, contour lines and hillshade; `hybrid` is satellite imagery with
+ * labels and roads on top, which `satellite` shades by the terrain (see
+ * `addReliefShading`).
  */
 const MAPTILER_MAP_IDS: Record<MapMode, string> = {
-    trail: "outdoor-v2",
-    satellite: "hybrid",
-    "satellite-relief": "hybrid",
     topo: "topo-v2",
+    satellite: "hybrid",
 };
 
 /**
@@ -59,10 +58,8 @@ export const ROUTE_COLOR = "#d1263f";
 
 // Brighter red on satellite imagery, where the darker one gets lost.
 const ROUTE_COLORS: Record<MapMode, string> = {
-    trail: ROUTE_COLOR,
-    satellite: "#ff3b30",
-    "satellite-relief": "#ff3b30",
     topo: ROUTE_COLOR,
+    satellite: "#ff3b30",
 };
 
 /** GeoJSON source of the route on the trail sheet's map. */
@@ -123,7 +120,7 @@ export function getRouteLayers(
     ];
 }
 
-/** Sources of the terrain cues in `satellite-relief` mode. */
+/** Sources of the terrain cues in `satellite` mode, on the web. */
 const RELIEF_SOURCE_ID = "traily-relief";
 const CONTOURS_SOURCE_ID = "traily-contours";
 
@@ -282,9 +279,7 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
             );
         }
         const style = (await response.json()) as StyleJSON;
-        return mode === "satellite-relief"
-            ? addReliefShading(style, key)
-            : style;
+        return mode === "satellite" ? addReliefShading(style, key) : style;
     });
     // Don't cache a failure — let the next mode switch retry.
     request.catch(() => styleCache.delete(mode));

@@ -15,7 +15,13 @@ import {
     SIMULATION_SCENARIO_OPTIONS,
     useSimulationScenario,
 } from "@/features/hike-session";
-import { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "@/features/map";
+import {
+    MAP_MODE_OPTIONS,
+    setMapMode,
+    setMapThreeD,
+    useMapMode,
+    useMapThreeD,
+} from "@/features/map";
 import {
     setBatterySaverPreference,
     useBatterySaverPreference,
@@ -66,6 +72,7 @@ const BATTERY_SAVER_OPTIONS = [
 export function SettingsScreen() {
     const themePreference = useThemePreference();
     const mapMode = useMapMode();
+    const mapThreeD = useMapThreeD();
     const batterySaver = useBatterySaverPreference();
     const simulationScenario = useSimulationScenario();
 
@@ -135,9 +142,16 @@ export function SettingsScreen() {
                         value={mapMode}
                         onChange={setMapMode}
                     />
+                    <ListSwitchRow
+                        label="Relief 3D"
+                        description="Terrain en volume, sur la carte et pendant la rando"
+                        icon={{ ios: "mountain.2.fill", material: "landscape" }}
+                        value={mapThreeD}
+                        onValueChange={setMapThreeD}
+                    />
                     <ListChoiceRow
                         label="Économie de batterie"
-                        description="Carte plus sobre : moins d’images par seconde, vue moins inclinée, ni ciel ni relief 3D hors rando. Auto suit le mode économie d’énergie du téléphone."
+                        description="Carte plus sobre : fond Relief, moins d’images par seconde, vue moins inclinée, ni ciel ni relief 3D hors rando. Auto suit le mode économie d’énergie du téléphone."
                         icon={{
                             ios: "battery.25percent",
                             material: "battery_saver",

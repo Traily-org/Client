@@ -5,7 +5,7 @@ import { toMapboxLayer } from "./mapbox-layers";
 
 describe("toMapboxLayer", () => {
     it("merges paint and layout into one camel-cased style", () => {
-        const layer = toMapboxLayer(getTrailLayers("trail")[0]);
+        const layer = toMapboxLayer(getTrailLayers("topo")[0]);
         expect(layer.id).toBe("trails-casing");
         expect(layer.type).toBe("line");
         expect(layer.sourceID).toBe("trails");

@@ -17,6 +17,7 @@ import { MapboxTerrain } from "./mapbox-terrain";
 import { PhotoPinMarker, ROUTE_MAP_PADDING } from "./photo-pin-marker";
 import { RouteEndMarker, RouteStartMarker } from "./route-end-marker";
 import { useMapMode } from "../hooks/use-map-mode";
+import { useMapThreeD } from "../hooks/use-map-three-d";
 import { getRouteLayers, ROUTE_SOURCE_ID } from "../style/map-styles";
 import { toMapboxLayer } from "../style/mapbox-layers";
 import {
@@ -50,8 +51,10 @@ export function TrailRouteMap({
     onPressPin,
 }: TrailRouteMapProps) {
     const colors = useThemeColors();
-    const mode = useMapMode();
     const profile = getMapboxProfile(useBatterySaver());
+    const chosenMode = useMapMode();
+    const mode = profile.baseMap ?? chosenMode;
+    const threeD = useMapThreeD();
     const mapRef = useRef<MapView>(null);
     // Zoom of the initial framing, once the map has laid it out.
     const [fitZoom, setFitZoom] = useState<number | undefined>(undefined);
@@ -117,7 +120,7 @@ export function TrailRouteMap({
                     minZoomLevel={fitZoom}
                     maxBounds={bounds}
                 />
-                {hasTerrain(mode, false, profile) && (
+                {hasTerrain(threeD, false, profile) && (
                     <MapboxTerrain profile={profile} />
                 )}
                 <ShapeSource

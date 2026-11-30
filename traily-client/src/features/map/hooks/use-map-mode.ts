@@ -4,15 +4,13 @@ import type { MapMode } from "../style/map-styles";
 
 /** Base maps offered in the settings, in display order. */
 export const MAP_MODE_OPTIONS: readonly { value: MapMode; label: string }[] = [
-    { value: "trail", label: "Sentier" },
-    { value: "satellite", label: "Satellite" },
-    { value: "satellite-relief", label: "Satellite 3D" },
     { value: "topo", label: "Relief" },
+    { value: "satellite", label: "Satellite" },
 ];
 
 // Shared by the map and the settings screen. In memory only: back to the
 // default on each app launch until the app has a persisted store.
-let currentMode: MapMode = "trail";
+let currentMode: MapMode = "topo";
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {

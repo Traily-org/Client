@@ -36,10 +36,8 @@ export function ensureMapboxToken() {
  * roads and labels on top.
  */
 const MAPBOX_STYLE_URLS: Record<MapMode, string> = {
-    trail: "mapbox://styles/mapbox/outdoors-v12",
-    satellite: "mapbox://styles/mapbox/satellite-streets-v12",
-    "satellite-relief": "mapbox://styles/mapbox/satellite-streets-v12",
     topo: "mapbox://styles/mapbox/outdoors-v12",
+    satellite: "mapbox://styles/mapbox/satellite-streets-v12",
 };
 
 export function getMapboxStyleURL(mode: MapMode): string {
@@ -47,20 +45,16 @@ export function getMapboxStyleURL(mode: MapMode): string {
 }
 
 /**
- * Base maps drawn on a 3D terrain. The others stay flat until a hike
- * starts: the hike view always raises the terrain.
+ * Whether the map stands on a 3D terrain: never with 3D turned off in the
+ * settings, always during a hike, and outside one unless the profile keeps
+ * the map flat.
  */
-const TERRAIN_MODES: ReadonlySet<MapMode> = new Set([
-    "satellite-relief",
-    "topo",
-]);
-
 export function hasTerrain(
-    mode: MapMode,
+    threeD: boolean,
     hiking: boolean,
     profile: MapboxProfile,
 ): boolean {
-    return hiking || (profile.exploreTerrain && TERRAIN_MODES.has(mode));
+    return threeD && (hiking || profile.exploreTerrain);
 }
 
 /** Mapbox's elevation tiles, raising the map into a 3D terrain. */
@@ -92,6 +86,11 @@ export interface MapboxProfile {
     exploreTerrain: boolean;
     /** How often the hike camera measures the relief and moves. */
     cameraPace: HikeCameraPace;
+    /**
+     * Base map drawn whatever the one chosen: satellite imagery, loaded
+     * with fewer and coarser tiles, looks patchy.
+     */
+    baseMap?: MapMode;
 }
 
 const FULL_PROFILE: MapboxProfile = {
@@ -106,11 +105,12 @@ const FULL_PROFILE: MapboxProfile = {
 };
 
 /**
- * Battery saver: half the frames, a lower tilt and coarser relief (fewer
- * tiles to load and draw), a plain sky, flat base maps outside a hike, and
- * a hike camera that measures and moves less often.
+ * Battery saver: the relief base map, fewer frames, a lower tilt and
+ * coarser relief (fewer tiles to load and draw), a plain sky, a flat map
+ * outside a hike, and a hike camera that measures and moves less often.
  */
 const SAVER_PROFILE: MapboxProfile = {
+    baseMap: "topo",
     framesPerSecond: 30,
     followPitch: 60,
     atmosphere: false,

@@ -41,6 +41,7 @@ import {
 } from "./trail-focus-camera";
 import { useHikeCamera } from "../hooks/use-hike-camera";
 import { useMapMode } from "../hooks/use-map-mode";
+import { useMapThreeD } from "../hooks/use-map-three-d";
 import { toHikeGeoJSON } from "../services/hike-geojson";
 import { getTrailId, toTrailsGeoJSON } from "../services/trails-geojson";
 import {
@@ -221,8 +222,11 @@ export function TrailyMap({
     ensureMapboxToken();
     const insets = useSafeAreaInsets();
     const { width, height } = useWindowDimensions();
-    const mode = useMapMode();
     const profile = getMapboxProfile(useBatterySaver());
+    const chosenMode = useMapMode();
+    const mode = profile.baseMap ?? chosenMode;
+    const threeD = useMapThreeD();
+    const terrain = hasTerrain(threeD, hike !== undefined, profile);
     const mapRef = useRef<MapView>(null);
     const cameraRef = useRef<Camera>(null);
     const [mapReady, setMapReady] = useState(false);
@@ -267,10 +271,13 @@ export function TrailyMap({
             ),
         maxPitch: profile.followPitch,
         pace: profile.cameraPace,
-        relief: {
-            exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
-            elevationAt: (lngLat) => elevationAt(mapRef.current, lngLat),
-        },
+        // Flat map: the tilt stays at its max.
+        relief: terrain
+            ? {
+                  exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
+                  elevationAt: (lngLat) => elevationAt(mapRef.current, lngLat),
+              }
+            : undefined,
         controls: {
             follow: (stop) =>
                 cameraRef.current?.setCamera({
@@ -327,7 +334,6 @@ export function TrailyMap({
     });
 
     const focusedTrail = trails.find((trail) => trail.id === focusedTrailId);
-    const terrain = hasTerrain(mode, hike !== undefined, profile);
     const ornamentBottom = insets.bottom + bottomOffset + 8;
     // The rail moves the camera while the hike runs: no free panning,
     // turning or tilting meanwhile.
