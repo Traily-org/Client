@@ -1,18 +1,24 @@
 import type { MapHike } from "../types";
 
-/** Zoom the camera follows the walker at when the hike starts. */
-export const FOLLOW_ZOOM = 16;
 /** Zoom range while the hike runs: from a neighborhood to the path. */
 export const FOLLOW_MIN_ZOOM = 14;
 export const FOLLOW_MAX_ZOOM = 18;
+/**
+ * Zoom the camera follows the walker at when the hike starts: as close as
+ * the range allows, on the path right ahead.
+ */
+export const FOLLOW_ZOOM = FOLLOW_MAX_ZOOM;
 /**
  * MapLibre's own max zoom, given back explicitly once the hike stops
  * running: an unset max may keep the last one on native.
  */
 export const DEFAULT_MAX_ZOOM = 22;
 
-/** Tilt while following, to show more of the way ahead. */
-export const FOLLOW_PITCH = 45;
+/**
+ * Tilt while following, to show more of the way ahead and lay the relief
+ * out in front of the walker: MapLibre's maximum, on both platforms.
+ */
+export const FOLLOW_PITCH = 60;
 
 /**
  * Move onto the walker when following starts (start, resume, recenter), in
