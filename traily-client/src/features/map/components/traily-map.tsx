@@ -226,7 +226,7 @@ export function TrailyMap({
     const chosenMode = useMapMode();
     const mode = profile.baseMap ?? chosenMode;
     const threeD = useMapThreeD();
-    const terrain = hasTerrain(threeD, hike !== undefined, profile);
+    const terrain = hasTerrain(threeD, profile);
     const mapRef = useRef<MapView>(null);
     const cameraRef = useRef<Camera>(null);
     const [mapReady, setMapReady] = useState(false);
@@ -428,7 +428,7 @@ export function TrailyMap({
                     minZoomLevel={hikeCamera.zoomRange.min}
                     maxZoomLevel={hikeCamera.zoomRange.max}
                 />
-                {terrain && <MapboxTerrain profile={profile} />}
+                {terrain && <MapboxTerrain />}
                 <ShapeSource
                     id={TRAILS_SOURCE_ID}
                     shape={toTrailsGeoJSON(

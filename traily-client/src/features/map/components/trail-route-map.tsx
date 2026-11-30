@@ -120,9 +120,7 @@ export function TrailRouteMap({
                     minZoomLevel={fitZoom}
                     maxBounds={bounds}
                 />
-                {hasTerrain(threeD, false, profile) && (
-                    <MapboxTerrain profile={profile} />
-                )}
+                {hasTerrain(threeD, profile) && <MapboxTerrain />}
                 <ShapeSource
                     id={ROUTE_SOURCE_ID}
                     shape={{

@@ -24,6 +24,7 @@ import {
 } from "@/features/map";
 import {
     setBatterySaverPreference,
+    useBatterySaver,
     useBatterySaverPreference,
 } from "@/hooks/use-battery-saver";
 import {
@@ -74,6 +75,8 @@ export function SettingsScreen() {
     const mapMode = useMapMode();
     const mapThreeD = useMapThreeD();
     const batterySaver = useBatterySaverPreference();
+    // On now (chosen, or the phone's power saver): relief map, in 2D.
+    const savingBattery = useBatterySaver();
     const simulationScenario = useSimulationScenario();
 
     return (
@@ -138,20 +141,31 @@ export function SettingsScreen() {
                     <ListChoiceRow
                         label="Fond de carte"
                         icon={{ ios: "map.fill", material: "map" }}
+                        description={
+                            savingBattery
+                                ? "Relief, pendant l’économie de batterie"
+                                : undefined
+                        }
                         options={MAP_MODE_OPTIONS}
-                        value={mapMode}
+                        value={savingBattery ? "topo" : mapMode}
                         onChange={setMapMode}
+                        disabled={savingBattery}
                     />
                     <ListSwitchRow
                         label="Relief 3D"
-                        description="Terrain en volume, sur la carte et pendant la rando"
+                        description={
+                            savingBattery
+                                ? "Coupé pendant l’économie de batterie"
+                                : "Terrain en volume, sur la carte et pendant la rando"
+                        }
                         icon={{ ios: "mountain.2.fill", material: "landscape" }}
-                        value={mapThreeD}
+                        value={mapThreeD && !savingBattery}
                         onValueChange={setMapThreeD}
+                        disabled={savingBattery}
                     />
                     <ListChoiceRow
                         label="Économie de batterie"
-                        description="Carte plus sobre : fond Relief, moins d’images par seconde, vue moins inclinée, ni ciel ni relief 3D hors rando. Auto suit le mode économie d’énergie du téléphone."
+                        description="Carte plus sobre : fond Relief en 2D, moins d’images par seconde, vue moins inclinée. Auto suit le mode économie d’énergie du téléphone."
                         icon={{
                             ios: "battery.25percent",
                             material: "battery_saver",

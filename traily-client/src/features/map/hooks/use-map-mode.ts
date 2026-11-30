@@ -10,7 +10,7 @@ export const MAP_MODE_OPTIONS: readonly { value: MapMode; label: string }[] = [
 
 // Shared by the map and the settings screen. In memory only: back to the
 // default on each app launch until the app has a persisted store.
-let currentMode: MapMode = "topo";
+let currentMode: MapMode = "satellite";
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {

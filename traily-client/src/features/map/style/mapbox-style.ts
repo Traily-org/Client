@@ -45,28 +45,34 @@ export function getMapboxStyleURL(mode: MapMode): string {
 }
 
 /**
- * Whether the map stands on a 3D terrain: never with 3D turned off in the
- * settings, always during a hike, and outside one unless the profile keeps
- * the map flat.
+ * Whether the map stands on a 3D terrain: when the 3D switch of the
+ * settings is on and the profile allows it.
  */
-export function hasTerrain(
-    threeD: boolean,
-    hiking: boolean,
-    profile: MapboxProfile,
-): boolean {
-    return threeD && (hiking || profile.exploreTerrain);
+export function hasTerrain(threeD: boolean, profile: MapboxProfile): boolean {
+    return threeD && profile.terrain;
 }
 
 /** Mapbox's elevation tiles, raising the map into a 3D terrain. */
 export const MAPBOX_DEM_URL = "mapbox://mapbox.mapbox-terrain-dem-v1";
 export const MAPBOX_DEM_TILE_SIZE = 514;
+export const MAPBOX_DEM_MAX_ZOOM = 14;
 /** Above 1 to read the relief better from the walker's height. */
 export const MAPBOX_TERRAIN_EXAGGERATION = 1.4;
 
-/** How much the native maps draw: in full, or lighter to save battery. */
+/**
+ * How the native maps draw: the default profile, or the battery saver's.
+ * The settings' choices (base map, 3D) apply within it.
+ */
 export interface MapboxProfile {
     /**
-     * Most frames drawn per second. The full profile's 120 caps nothing
+     * Base map drawn whatever the one chosen, if any: satellite imagery
+     * costs more tiles to load.
+     */
+    baseMap?: MapMode;
+    /** 3D terrain, with its sky, when the 3D switch is on too. */
+    terrain: boolean;
+    /**
+     * Most frames drawn per second. The default profile's 120 caps nothing
      * in practice: the prop can't go back to unset once given.
      */
     framesPerSecond: number;
@@ -75,57 +81,38 @@ export interface MapboxProfile {
      * the horizon.
      */
     followPitch: number;
-    /** Sky and haze on the horizon. */
-    atmosphere: boolean;
-    /** Zoom of the finest elevation tiles: past it, they are stretched. */
-    demMaxZoom: number;
-    /**
-     * 3D terrain for the relief base maps outside a hike. Without it,
-     * only a hike raises the terrain.
-     */
-    exploreTerrain: boolean;
-    /** How often the hike camera measures the relief and moves. */
+    /** How often the hike camera moves on the rail. */
     cameraPace: HikeCameraPace;
-    /**
-     * Base map drawn whatever the one chosen: satellite imagery, loaded
-     * with fewer and coarser tiles, looks patchy.
-     */
-    baseMap?: MapMode;
 }
 
-const FULL_PROFILE: MapboxProfile = {
+/**
+ * Default: the base map and 3D chosen in the settings (satellite and 3D
+ * unless changed), at the device's frame rate.
+ */
+const DEFAULT_PROFILE: MapboxProfile = {
+    terrain: true,
     framesPerSecond: 120,
     // Steeper than MapLibre allowed (60°): the relief ahead rises against
     // the sky.
     followPitch: 72,
-    atmosphere: true,
-    demMaxZoom: 14,
-    exploreTerrain: true,
     cameraPace: DEFAULT_HIKE_CAMERA_PACE,
 };
 
 /**
- * Battery saver: the relief base map, fewer frames, a lower tilt and
- * coarser relief (fewer tiles to load and draw), a plain sky, a flat map
- * outside a hike, and a hike camera that measures and moves less often.
+ * Battery saver: the relief base map, flat (no elevation tiles, no relief
+ * to measure), a quarter of the frames, a lower tilt (fewer tiles up to
+ * the horizon), and rail moves sent less often.
  */
 const SAVER_PROFILE: MapboxProfile = {
     baseMap: "topo",
+    terrain: false,
     framesPerSecond: 30,
     followPitch: 60,
-    atmosphere: false,
-    demMaxZoom: 12,
-    exploreTerrain: false,
-    cameraPace: {
-        reliefEverySteps: 2,
-        railReliefMs: 1000,
-        railSendMs: 50,
-        railGlideMs: 75,
-    },
+    cameraPace: { railSendMs: 50, railGlideMs: 75 },
 };
 
 export function getMapboxProfile(batterySaver: boolean): MapboxProfile {
-    return batterySaver ? SAVER_PROFILE : FULL_PROFILE;
+    return batterySaver ? SAVER_PROFILE : DEFAULT_PROFILE;
 }
 
 /** Sky and haze on the horizon, which a steep tilt brings on screen. */

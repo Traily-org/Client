@@ -2,35 +2,23 @@ import { Atmosphere, RasterDemSource, Terrain } from "@rnmapbox/maps";
 
 import {
     MAPBOX_ATMOSPHERE,
+    MAPBOX_DEM_MAX_ZOOM,
     MAPBOX_DEM_TILE_SIZE,
     MAPBOX_DEM_URL,
     MAPBOX_TERRAIN_EXAGGERATION,
-    type MapboxProfile,
 } from "../style/mapbox-style";
 
-/**
- * The 3D terrain of a native map, with the sky and haze of the profile.
- * Remounted when the profile's elevation tiles change: a source keeps the
- * zoom range it was added with.
- */
-export function MapboxTerrain({ profile }: { profile: MapboxProfile }) {
-    const terrain = (
-        <Terrain
-            key="terrain"
-            style={{ exaggeration: MAPBOX_TERRAIN_EXAGGERATION }}
-        />
-    );
+/** The 3D terrain of a native map, with sky and haze on the horizon. */
+export function MapboxTerrain() {
     return (
         <RasterDemSource
-            key={`dem-${profile.demMaxZoom}`}
             id="traily-dem"
             url={MAPBOX_DEM_URL}
             tileSize={MAPBOX_DEM_TILE_SIZE}
-            maxZoomLevel={profile.demMaxZoom}
+            maxZoomLevel={MAPBOX_DEM_MAX_ZOOM}
         >
-            {profile.atmosphere
-                ? [<Atmosphere key="sky" style={MAPBOX_ATMOSPHERE} />, terrain]
-                : terrain}
+            <Atmosphere style={MAPBOX_ATMOSPHERE} />
+            <Terrain style={{ exaggeration: MAPBOX_TERRAIN_EXAGGERATION }} />
         </RasterDemSource>
     );
 }

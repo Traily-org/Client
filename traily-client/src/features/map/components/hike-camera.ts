@@ -103,12 +103,8 @@ export function getFollowStop(
     };
 }
 
-/** How often the hike camera measures the relief and moves on the rail. */
+/** How often the hike camera moves on the rail. */
 export interface HikeCameraPace {
-    /** Walker positions between two relief measures while following. */
-    reliefEverySteps: number;
-    /** Least time between two relief measures on the rail, in ms. */
-    railReliefMs: number;
     /**
      * Least time between two camera moves sent to the map on the rail, in
      * ms, each a glide of `railGlideMs`: the map smooths out the frames
@@ -118,10 +114,8 @@ export interface HikeCameraPace {
     railGlideMs: number;
 }
 
-/** Relief at each position, rail moves every other frame. */
+/** Rail moves every other frame. */
 export const DEFAULT_HIKE_CAMERA_PACE: HikeCameraPace = {
-    reliefEverySteps: 1,
-    railReliefMs: 500,
     railSendMs: 33,
     railGlideMs: 50,
 };

@@ -87,6 +87,8 @@ const RAIL_JOIN_MS = 250;
 const RAIL_SNAP_MS = 220;
 /** Farthest the camera can be dragged away from the route, in meters. */
 const RAIL_MAX_OFFSET_M = 5000;
+/** Least time between two relief measures on the rail, in ms. */
+const RAIL_RELIEF_INTERVAL_MS = 500;
 /**
  * Least change of the tilt the relief asks for, in degrees: smaller ones
  * come and go with each bump, and would rock the camera.
@@ -224,8 +226,6 @@ export function useHikeCamera({
     const reliefRequestRef = useRef(0);
     // Positions to wait before measuring the relief again.
     const reliefWaitRef = useRef(0);
-    // Positions since the relief was last measured while following.
-    const reliefStepRef = useRef(0);
     // Development log of the camera's choices.
     const debugStepRef = useRef(0);
     const reliefDebugRef = useRef(
@@ -363,7 +363,6 @@ export function useHikeCamera({
         zoomRef.current = FOLLOW_ZOOM;
         reliefPitchRef.current = maxPitch;
         reliefWaitRef.current = 0;
-        reliefStepRef.current = 0;
         motionRef.current = null;
     });
     useEffect(() => {
@@ -428,15 +427,12 @@ export function useHikeCamera({
                 entering,
             ),
         );
-        if (++reliefStepRef.current >= pace.reliefEverySteps) {
-            reliefStepRef.current = 0;
-            void measureRelief(
-                lngLat,
-                motion.view,
-                hike.upcomingRoute,
-                hike.offTrail,
-            );
-        }
+        void measureRelief(
+            lngLat,
+            motion.view,
+            hike.upcomingRoute,
+            hike.offTrail,
+        );
     });
     useEffect(() => {
         if (!following) {
@@ -578,7 +574,7 @@ export function useHikeCamera({
         sendRailCamera(center, frameView);
 
         const now = Date.now();
-        if (now - lastRailReliefRef.current > latest.pace.railReliefMs) {
+        if (now - lastRailReliefRef.current > RAIL_RELIEF_INTERVAL_MS) {
             lastRailReliefRef.current = now;
             void measureRelief(
                 center,
