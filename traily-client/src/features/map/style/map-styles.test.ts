@@ -64,6 +64,52 @@ describe("map styles", () => {
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
+    it("rejects without calling MapTiler when the key is missing", async () => {
+        delete process.env.EXPO_PUBLIC_MAPTILER_KEY;
+        const fetchMock = jest.spyOn(globalThis, "fetch");
+        const { getMapStyle } = loadMapStyles();
+        await expect(getMapStyle("trail")).rejects.toThrow(
+            "EXPO_PUBLIC_MAPTILER_KEY is not set",
+        );
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("shades the satellite imagery with the relief, under the labels", async () => {
+        jest.spyOn(globalThis, "fetch").mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                version: 8,
+                sources: {},
+                layers: [
+                    { id: "imagery", type: "raster" },
+                    { id: "labels", type: "symbol" },
+                ],
+            }),
+        } as Response);
+        const { getMapStyle } = loadMapStyles();
+        const style = await getMapStyle("satellite-relief");
+        const layerIds = (style.layers as { id: string }[]).map(
+            (layer) => layer.id,
+        );
+        expect(layerIds).toEqual([
+            "imagery",
+            "traily-relief",
+            "traily-contour",
+            "traily-contour-index",
+            "labels",
+        ]);
+        expect(style.sources).toMatchObject({
+            "traily-relief": {
+                type: "raster-dem",
+                url: "https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=test-key",
+            },
+            "traily-contours": {
+                type: "vector",
+                url: "https://api.maptiler.com/tiles/contours-v2/tiles.json?key=test-key",
+            },
+        });
+    });
+
     it("lists the required attributions", async () => {
         const { getAllAttributions } = loadMapStyles();
         expect(getAllAttributions()).toEqual([
