@@ -6,6 +6,7 @@ import type { MapMode } from "../style/map-styles";
 export const MAP_MODE_OPTIONS: readonly { value: MapMode; label: string }[] = [
     { value: "trail", label: "Sentier" },
     { value: "satellite", label: "Satellite" },
+    { value: "satellite-relief", label: "Satellite 3D" },
     { value: "topo", label: "Relief" },
 ];
 

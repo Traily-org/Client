@@ -1,14 +1,22 @@
-import type { ErrorBoundaryProps } from "expo-router";
+import { type ErrorBoundaryProps, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+
+import { PhotoViewer } from "@/components/photo-viewer";
 
 import {
     HikeActionBar,
+    HikeRecenterButton,
     HikeStatusCard,
     selectHikeTrail,
+    useHikeMap,
     useHikeSession,
 } from "@/features/hike-session";
-import { CORNER_BUTTON_SIZE, MapControls, TrailyMap } from "@/features/map";
-import { TrailResults } from "@/features/trails";
+import { MapControls, TrailyMap, useCornerButtonSize } from "@/features/map";
+import {
+    TrailPreview,
+    TrailResults,
+    useHomeMapTrails,
+} from "@/features/trails";
 
 // Catches a map style that failed to load (network error, missing key)
 // instead of crashing the whole app. Retrying refetches the style.
@@ -32,14 +40,60 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 // Full-bleed map: the controls handle the safe areas themselves. The hike
 // bar comes before MapControls so the search panel covers it. Choosing a
 // trail from its sheet in the search sets the trail of the next hike and
-// closes the search.
+// closes the search. The map draws the trails around what it shows, the
+// picked one on top (TRA-137). Touching a trail (or a long press) frames
+// it, focuses it and shows its preview, which opens its sheet; zooming in on
+// a single trail focuses it too, without moving the map. The focused trail
+// shows its points of interest, as on its sheet: touching one shows its
+// photo. During a hike, zooming no longer focuses trails. Once a trail is
+// picked for the hike (search or sheet), the map frames it and shows it
+// alone, focused, without a preview, until the trail is removed or the hike
+// ends. Once the hike starts, the map switches to the hike view (TRA-140):
+// the camera follows the walker, turned to their heading, until the map is
+// moved by hand (a button recenters it); on pause it shows the whole trail,
+// and the trail walked once the hike ends.
 export default function MapScreen() {
+    const router = useRouter();
     const hike = useHikeSession();
+    const mapTrails = useHomeMapTrails({
+        zoomFocus: hike.status === "idle",
+        selectedTrailId: hike.trail?.id,
+    });
+    const hikeMap = useHikeMap(mapTrails.selectedRoute);
+    const cornerButtonSize = useCornerButtonSize();
+
+    function openTrail(trailId: string) {
+        router.push({ pathname: "/trail/[trailId]", params: { trailId } });
+    }
 
     return (
         <View style={styles.container}>
-            <TrailyMap bottomOffset={CORNER_BUTTON_SIZE} />
-            <HikeActionBar cornerButtonSize={CORNER_BUTTON_SIZE} />
+            <TrailyMap
+                bottomOffset={cornerButtonSize}
+                trails={mapTrails.trails}
+                highlightedTrailId={hike.trail?.id}
+                focusedTrailId={mapTrails.focusedTrailId}
+                framedTrailId={hike.trail?.id}
+                pins={mapTrails.pins}
+                onPressPin={mapTrails.viewPin}
+                onViewportChange={mapTrails.updateViewport}
+                onPressTrail={mapTrails.focusTrail}
+                onPressMap={mapTrails.closeFocus}
+                hike={hikeMap.hike}
+                onStopFollowing={hikeMap.stopFollowing}
+            />
+            <HikeActionBar cornerButtonSize={cornerButtonSize} />
+            <HikeRecenterButton
+                visible={hikeMap.canRecenter}
+                cornerButtonSize={cornerButtonSize}
+                onPress={hikeMap.recenter}
+            />
+            <TrailPreview
+                trailId={mapTrails.previewTrailId}
+                cornerButtonSize={cornerButtonSize}
+                onOpen={openTrail}
+                onClose={mapTrails.closeFocus}
+            />
             <MapControls
                 belowSearch={<HikeStatusCard />}
                 renderSearchResults={({
@@ -60,6 +114,10 @@ export default function MapScreen() {
                         }}
                     />
                 )}
+            />
+            <PhotoViewer
+                photo={mapTrails.viewedPhoto}
+                onClose={mapTrails.closePhoto}
             />
         </View>
     );

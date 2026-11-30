@@ -1,4 +1,4 @@
-export { CORNER_BUTTON_SIZE } from "./components/corner-button";
+export { useCornerButtonSize } from "./components/corner-button";
 export {
     MapControls,
     type SearchResultsContext,
@@ -11,4 +11,11 @@ export {
     getMapStyle,
     type MapMode,
 } from "./style/map-styles";
-export type { PhotoPin, TrailRouteMapProps, TrailyMapProps } from "./types";
+export type {
+    MapHike,
+    MapHikePosition,
+    MapTrail,
+    PhotoPin,
+    TrailRouteMapProps,
+    TrailyMapProps,
+} from "./types";

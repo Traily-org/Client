@@ -25,16 +25,18 @@ export const MAP_ATTRIBUTIONS = [
     },
 ] as const;
 
-export type MapMode = "trail" | "satellite" | "topo";
+export type MapMode = "trail" | "satellite" | "satellite-relief" | "topo";
 
 /**
  * MapTiler map IDs backing each mode. `outdoor-v2` already draws hiking
  * paths, contour lines and hillshade; `topo-v2` leans harder on relief;
- * `hybrid` is satellite imagery with labels and roads on top.
+ * `hybrid` is satellite imagery with labels and roads on top, which
+ * `satellite-relief` shades by the terrain (see `addReliefShading`).
  */
 const MAPTILER_MAP_IDS: Record<MapMode, string> = {
     trail: "outdoor-v2",
     satellite: "hybrid",
+    "satellite-relief": "hybrid",
     topo: "topo-v2",
 };
 
@@ -52,18 +54,6 @@ type StyleJSON = {
 /** `[longitude, latitude]` points of a route line, start first. */
 export type RouteLine = [number, number][];
 
-/**
- * Sample hike near the trailhead, drawn on the home map until it shows the
- * hike in progress.
- */
-const SAMPLE_ROUTE: RouteLine = [
-    [6.1296, 45.8992],
-    [6.1324, 45.9015],
-    [6.1355, 45.9042],
-    [6.1381, 45.9071],
-    [6.1417, 45.9089],
-];
-
 /** Color of route lines, and of the markers at their ends. */
 export const ROUTE_COLOR = "#d1263f";
 
@@ -71,10 +61,11 @@ export const ROUTE_COLOR = "#d1263f";
 const ROUTE_COLORS: Record<MapMode, string> = {
     trail: ROUTE_COLOR,
     satellite: "#ff3b30",
+    "satellite-relief": "#ff3b30",
     topo: ROUTE_COLOR,
 };
 
-function getRouteLayers(mode: MapMode) {
+function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
     const layout = { "line-join": "round", "line-cap": "round" };
     return [
         {
@@ -102,7 +93,7 @@ function getRouteLayers(mode: MapMode) {
             source: "route",
             layout,
             paint: {
-                "line-color": ROUTE_COLORS[mode],
+                "line-color": color,
                 "line-width": [
                     "interpolate",
                     ["linear"],
@@ -117,25 +108,168 @@ function getRouteLayers(mode: MapMode) {
     ];
 }
 
+/** Sources of the terrain cues in `satellite-relief` mode. */
+const RELIEF_SOURCE_ID = "traily-relief";
+const CONTOURS_SOURCE_ID = "traily-contours";
+
+/**
+ * Hillshade drawn over the satellite imagery: the slopes facing away from
+ * the light darken and the ridges stand out, while the photo still shows
+ * through. A flat shading, not a 3D terrain: MapLibre Native has none.
+ * The elevation tiles stop at zoom 14 (30 m data): stretched further, the
+ * shading turns into soft blobs that don't match the photo, so it fades
+ * out as the contour lines take over.
+ */
+const RELIEF_LAYER = {
+    id: "traily-relief",
+    type: "hillshade",
+    source: RELIEF_SOURCE_ID,
+    paint: {
+        "hillshade-exaggeration": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            10,
+            0.6,
+            14,
+            0.5,
+            16.5,
+            0,
+        ],
+        "hillshade-shadow-color": "rgba(20, 24, 40, 0.6)",
+        "hillshade-highlight-color": "rgba(255, 255, 255, 0.22)",
+        "hillshade-accent-color": "rgba(20, 24, 40, 0.35)",
+    },
+};
+
+/**
+ * Contour lines over the imagery, for the relief up close: drawn as vector
+ * lines, they stay sharp at any zoom and follow every fold of the ground,
+ * bunching up on the steep slopes. Faint white so the photo stays first,
+ * every fifth line (`nth_line` 5 or 10) a little stronger.
+ */
+function getContourLayers() {
+    const index = ["in", ["get", "nth_line"], ["literal", [5, 10]]];
+    const base = {
+        type: "line",
+        source: CONTOURS_SOURCE_ID,
+        "source-layer": "contour",
+        minzoom: 12,
+        layout: { "line-join": "round" },
+    };
+    return [
+        {
+            ...base,
+            id: "traily-contour",
+            filter: ["!", index],
+            paint: {
+                "line-color": "#ffffff",
+                "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0,
+                    14,
+                    0.22,
+                    17,
+                    0.35,
+                ],
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    13,
+                    0.6,
+                    18,
+                    1.4,
+                ],
+            },
+        },
+        {
+            ...base,
+            id: "traily-contour-index",
+            filter: index,
+            paint: {
+                "line-color": "#ffffff",
+                "line-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0.25,
+                    14,
+                    0.4,
+                    17,
+                    0.55,
+                ],
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    12,
+                    0.8,
+                    18,
+                    2.2,
+                ],
+            },
+        },
+    ];
+}
+
+/**
+ * Adds the terrain cues to a satellite style, right above the imagery and
+ * under the roads and labels: the hillshade from afar, the contour lines up
+ * close. Both from MapTiler (Terrain RGB, Contours), credited like the rest
+ * of MapTiler's data.
+ */
+function addReliefShading(style: StyleJSON, key: string): StyleJSON {
+    const layers = [...style.layers];
+    const imagery = layers.findLastIndex(
+        (layer) => (layer as { type?: string }).type === "raster",
+    );
+    layers.splice(imagery + 1, 0, RELIEF_LAYER, ...getContourLayers());
+    return {
+        ...style,
+        sources: {
+            ...style.sources,
+            [RELIEF_SOURCE_ID]: {
+                type: "raster-dem",
+                url: `https://api.maptiler.com/tiles/terrain-rgb-v2/tiles.json?key=${key}`,
+                tileSize: 512,
+            },
+            [CONTOURS_SOURCE_ID]: {
+                type: "vector",
+                url: `https://api.maptiler.com/tiles/contours-v2/tiles.json?key=${key}`,
+            },
+        },
+        layers,
+    };
+}
+
 const styleCache = new Map<MapMode, Promise<StyleJSON>>();
 
 function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
     const cached = styleCache.get(mode);
     if (cached) return cached;
 
-    if (!MAPTILER_KEY) {
+    const key = MAPTILER_KEY;
+    if (!key) {
         throw new Error(
             "EXPO_PUBLIC_MAPTILER_KEY is not set (see traily-client/.env)",
         );
     }
-    const url = `https://api.maptiler.com/maps/${MAPTILER_MAP_IDS[mode]}/style.json?key=${MAPTILER_KEY}`;
+    const url = `https://api.maptiler.com/maps/${MAPTILER_MAP_IDS[mode]}/style.json?key=${key}`;
     const request = fetch(url).then(async (response) => {
         if (!response.ok) {
             throw new Error(
                 `MapTiler style "${MAPTILER_MAP_IDS[mode]}" failed to load (HTTP ${response.status})`,
             );
         }
-        return (await response.json()) as StyleJSON;
+        const style = (await response.json()) as StyleJSON;
+        return mode === "satellite-relief"
+            ? addReliefShading(style, key)
+            : style;
     });
     // Don't cache a failure — let the next mode switch retry.
     request.catch(() => styleCache.delete(mode));
@@ -145,8 +279,8 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
 
 /**
  * Resolves to a plain style spec object for the given mode: the MapTiler
- * style with `route` (the sample route by default) appended on top as a
- * GeoJSON source and its line layers. Fetched
+ * style, with `route` appended on top as a GeoJSON source and its line
+ * layers when given, in `routeColor` (the mode's red by default). Fetched
  * (rather than handing MapLibre the style URL) so the route can be part of
  * the style itself on both platforms. Not typed against either
  * `maplibre-gl`'s or `@maplibre/maplibre-react-native`'s
@@ -156,9 +290,18 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
  */
 export async function getMapStyle(
     mode: MapMode,
-    route: RouteLine = SAMPLE_ROUTE,
+    route?: RouteLine,
+    routeColor?: string,
 ) {
     const style = await fetchMapTilerStyle(mode);
+    // A fresh object each time: the cached one is shared by every map.
+    if (!route) {
+        return {
+            ...style,
+            sources: { ...style.sources },
+            layers: [...style.layers],
+        };
+    }
     return {
         ...style,
         sources: {
@@ -172,8 +315,239 @@ export async function getMapStyle(
                 },
             },
         },
-        layers: [...style.layers, ...getRouteLayers(mode)],
+        layers: [...style.layers, ...getRouteLayers(mode, routeColor)],
     };
+}
+
+/** GeoJSON source of the trails drawn on the home map. */
+export const TRAILS_SOURCE_ID = "trails";
+
+/** Zoomed out further, only the start of each trail shows. */
+export const TRAIL_ROUTE_MIN_ZOOM = 10;
+/** Zoomed out further, the trails are hidden: too many dots to read. */
+const TRAIL_START_MIN_ZOOM = 7;
+
+/**
+ * Layer of the trails or hike source, in the style spec format both
+ * platforms take.
+ * Loosely typed for the same reason as `getMapStyle`: cast at the call site.
+ */
+export interface TrailLayer {
+    id: string;
+    type: "line" | "circle";
+    source: string;
+    minzoom: number;
+    filter: unknown[];
+    layout?: Record<string, unknown>;
+    paint: Record<string, unknown>;
+}
+
+/** The highlighted or focused trail's line is wider. */
+function byEmphasis(emphasized: unknown, other: unknown) {
+    return [
+        "case",
+        ["any", ["get", "focused"], ["get", "highlighted"]],
+        emphasized,
+        other,
+    ];
+}
+
+/** Opacity of a trail: faded back while another one has the focus. */
+function byFocus(focused: number, dimmed: number, other: number) {
+    return [
+        "case",
+        ["get", "focused"],
+        focused,
+        ["get", "dimmed"],
+        dimmed,
+        other,
+    ];
+}
+
+/**
+ * Layers drawing the trails source: each route as a line with a white
+ * casing, like the trail sheet's map, and its start as a dot, in the
+ * trail's own color (its difficulty) or the mode's red. Zoomed out,
+ * the dot is filled in the route color; once the routes show, it becomes a
+ * ring, as on the trail sketches. While a trail has the focus, it is drawn
+ * wider and the others fade back.
+ */
+export function getTrailLayers(mode: MapMode): TrailLayer[] {
+    const color = ["coalesce", ["get", "color"], ROUTE_COLORS[mode]];
+    const lines = ["==", ["geometry-type"], "LineString"];
+    const layout = { "line-join": "round", "line-cap": "round" };
+    return [
+        {
+            id: "trails-casing",
+            type: "line",
+            source: TRAILS_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: lines,
+            layout,
+            paint: {
+                "line-color": "#ffffff",
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    byEmphasis(7, 4),
+                    16,
+                    byEmphasis(12, 8),
+                ],
+                "line-opacity": byFocus(0.95, 0.3, 0.85),
+            },
+        },
+        {
+            id: "trails-line",
+            type: "line",
+            source: TRAILS_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: lines,
+            layout,
+            paint: {
+                "line-color": color,
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    byEmphasis(4, 2),
+                    16,
+                    byEmphasis(8, 5),
+                ],
+                "line-opacity": byFocus(1, 0.35, 0.85),
+            },
+        },
+        {
+            id: "trails-start",
+            type: "circle",
+            source: TRAILS_SOURCE_ID,
+            minzoom: TRAIL_START_MIN_ZOOM,
+            filter: ["==", ["geometry-type"], "Point"],
+            paint: {
+                "circle-radius": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_START_MIN_ZOOM,
+                    3.5,
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    5,
+                    16,
+                    6,
+                ],
+                "circle-color": [
+                    "step",
+                    ["zoom"],
+                    color,
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    "#ffffff",
+                ],
+                "circle-stroke-color": [
+                    "step",
+                    ["zoom"],
+                    "#ffffff",
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    color,
+                ],
+                "circle-stroke-width": [
+                    "step",
+                    ["zoom"],
+                    2,
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    3,
+                ],
+                "circle-opacity": byFocus(1, 0.4, 1),
+                "circle-stroke-opacity": byFocus(1, 0.4, 1),
+            },
+        },
+    ];
+}
+
+/** Layers a touch on the map can pick a trail from. */
+export const TRAIL_TOUCH_LAYER_IDS = ["trails-line", "trails-start"];
+
+/** GeoJSON source of the hike in progress: the part already walked. */
+export const HIKE_SOURCE_ID = "hike";
+
+/** Part of the route already walked: faded, whatever the trail's color. */
+const WALKED_COLOR = "#9d9daa";
+/** The walker's own track: apart from every difficulty color. */
+const TRACK_COLOR = "#2f6fe0";
+
+/**
+ * Layers drawing the hike source above the trails: the part of the route
+ * already walked, as wide as the picked trail's line so it covers it
+ * exactly, over the same white casing; then the walker's own track, a thin
+ * line with a white edge, detours included.
+ */
+export function getHikeLayers(): TrailLayer[] {
+    const layout = { "line-join": "round", "line-cap": "round" };
+    const track = ["==", ["get", "kind"], "track"];
+    return [
+        {
+            id: "hike-walked",
+            type: "line",
+            source: HIKE_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: ["==", ["get", "kind"], "walked"],
+            layout,
+            paint: {
+                "line-color": WALKED_COLOR,
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    4,
+                    16,
+                    8,
+                ],
+            },
+        },
+        {
+            id: "hike-track-casing",
+            type: "line",
+            source: HIKE_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: track,
+            layout,
+            paint: {
+                "line-color": "#ffffff",
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    3,
+                    16,
+                    6,
+                ],
+                "line-opacity": 0.9,
+            },
+        },
+        {
+            id: "hike-track",
+            type: "line",
+            source: HIKE_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: track,
+            layout,
+            paint: {
+                "line-color": TRACK_COLOR,
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    1.5,
+                    16,
+                    3,
+                ],
+            },
+        },
+    ];
 }
 
 /**

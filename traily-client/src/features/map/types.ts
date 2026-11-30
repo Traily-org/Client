@@ -1,3 +1,19 @@
+import type { Viewport } from "@/utils/bounds";
+
+/**
+ * Trail drawn on the home map. Kept to what the map needs, so the map
+ * feature doesn't depend on the trails feature.
+ */
+export interface MapTrail {
+    id: string;
+    /** Read by screen readers. */
+    name: string;
+    /** `[longitude, latitude]` points, start first. */
+    route: [number, number][];
+    /** Color of its route, e.g. by difficulty. The mode's red otherwise. */
+    color?: string;
+}
+
 /** Shared by the native and web `TrailyMap`, which must expose the same API. */
 export interface TrailyMapProps {
     /**
@@ -6,6 +22,81 @@ export interface TrailyMapProps {
      * bottom of the map.
      */
     bottomOffset?: number;
+    /**
+     * Trails drawn on the map: their start point when zoomed out, their
+     * whole route closer in.
+     */
+    trails?: MapTrail[];
+    /** Drawn above the others, e.g. the trail picked for the hike. */
+    highlightedTrailId?: string;
+    /**
+     * Drawn on top and wider while the others fade back, with a cross at
+     * its end, as on the trail sheet's map.
+     */
+    focusedTrailId?: string;
+    /**
+     * Framed each time it changes, e.g. the trail picked for the hike, which
+     * may be anywhere when picked from the search.
+     */
+    framedTrailId?: string;
+    /** Photo thumbnails pinned on the map, e.g. the focused trail's spots. */
+    pins?: PhotoPin[];
+    /** Touching a pin, e.g. to show its photo in large. */
+    onPressPin?: (pinId: string) => void;
+    /**
+     * Touch or long press on a trail's route or start point (click or right
+     * click on the web). The map frames the trail first, keeping room for
+     * the controls and a preview at the bottom.
+     */
+    onPressTrail?: (trailId: string) => void;
+    /** Touching the map anywhere but on a trail. */
+    onPressMap?: () => void;
+    /**
+     * Area and zoom shown on screen, once the map has loaded and each time
+     * it stops moving (not on every frame of a pan or zoom).
+     */
+    onViewportChange?: (viewport: Viewport) => void;
+    /**
+     * Hike in progress: the map shows the walker and drives the camera
+     * (see `MapHike`). Once it goes, the map frames the route walked, north
+     * up and flat, back to the exploration view.
+     */
+    hike?: MapHike;
+    /** The map was moved by hand while the camera followed the walker. */
+    onStopFollowing?: () => void;
+}
+
+/** Where the walker is, and the way they face. */
+export interface MapHikePosition {
+    /** `[longitude, latitude]`. */
+    lngLat: [number, number];
+    /** Direction of travel, in degrees clockwise from north. */
+    heading: number;
+}
+
+/**
+ * Hike shown on the home map. Running, the camera follows the walker: map
+ * turned to their heading, tilted, the walker low on the screen to show the
+ * way ahead, zoom kept between 14 and 18. Paused, it shows the whole route,
+ * north up and flat, free to move.
+ */
+export interface MapHike {
+    /** Route of the trail followed, `[longitude, latitude]`, start first. */
+    route: [number, number][];
+    position: MapHikePosition;
+    /** Part of the route already walked, drawn faded, start first. */
+    walkedRoute: [number, number][];
+    /**
+     * The walker's own track, as the GPS recorded it, detours included:
+     * a thin line over the route, start first.
+     */
+    track: [number, number][];
+    paused: boolean;
+    /**
+     * The camera follows the walker. Ignored while paused. Turn it off when
+     * `onStopFollowing` fires, back on to recenter.
+     */
+    following: boolean;
 }
 
 /** Photo thumbnail pinned on the map, e.g. a point of interest. */
@@ -22,6 +113,8 @@ export interface PhotoPin {
 export interface TrailRouteMapProps {
     /** `[longitude, latitude]` points, start first. */
     route: [number, number][];
+    /** Color of the route and its ends. The mode's red otherwise. */
+    color?: string;
     pins?: PhotoPin[];
     /** Touching a pin, e.g. to show its photo in large. */
     onPressPin?: (pinId: string) => void;
