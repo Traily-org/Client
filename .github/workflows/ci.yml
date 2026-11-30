@@ -97,8 +97,5 @@ jobs:
           cache: pnpm
           cache-dependency-path: traily-client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: Tests
-        run: pnpm run test
-      - name: Couverture (informatif, non bloquant)
-        run: |
-          pnpm run test:coverage || true
+      - name: Tests et couverture (seuil bloquant)
+        run: pnpm run test:coverage
