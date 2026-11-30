@@ -84,7 +84,7 @@ jobs:
       - run: pnpm run format:check
 
   test:
-    name: Tests (Vitest)
+    name: Tests (Jest)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

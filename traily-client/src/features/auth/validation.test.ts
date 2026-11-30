@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { ApiError } from "@/lib/api/client";
 
 import { authErrorMessage } from "./error-message";

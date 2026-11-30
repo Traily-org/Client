@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import type { ApiClient } from "@/lib/api/client";
 
 import { createTrailsApi, mapTrail, type TrailDto } from "./api";

@@ -1,5 +1,3 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
 import { ApiError, type Tokens, type TokenStore } from "@/lib/api/client";
 import { useSessionStore } from "@/store/session";
 
@@ -61,7 +59,7 @@ describe("createSessionService", () => {
     it("drops rejected tokens on hydrate", async () => {
         const tokens = memoryTokens({ accessToken: "a", refreshToken: "r" });
         const api = fakeApi({
-            me: vi.fn(async () => {
+            me: jest.fn(async () => {
                 throw new ApiError(401, "unauthorized", "no");
             }),
         });
