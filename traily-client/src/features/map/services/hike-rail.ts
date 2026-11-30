@@ -20,6 +20,15 @@ const MAX_TILT_STRETCH = 3;
 /** Speed of the slide left once the finger lifts, halved every … ms. */
 export const RAIL_GLIDE_HALF_LIFE_MS = 250;
 
+/**
+ * Screen points around the route where its magnet acts: a sideways drag
+ * closer than this is held back, and let go there, the camera springs
+ * back onto the route. Further, the camera is free.
+ */
+export const RAIL_MAGNET_REACH_PT = 90;
+/** Share of a sideways drag the camera follows right on the route. */
+const RAIL_MAGNET_HOLD = 0.25;
+
 /** A route measured once, to move along it. */
 export interface MeasuredRoute {
     points: LngLat[];
@@ -106,6 +115,50 @@ export function routeFrom(route: MeasuredRoute, distance: number): LngLat[] {
     return ahead;
 }
 
+/** Distance along the route of its point closest to `point`. */
+export function nearestRailDistance(
+    route: MeasuredRoute,
+    point: LngLat,
+): number {
+    const metersPerDegreeLng =
+        METERS_PER_DEGREE * Math.cos((point[1] * Math.PI) / 180);
+    const toXY = ([lng, lat]: LngLat) => [
+        (lng - point[0]) * metersPerDegreeLng,
+        (lat - point[1]) * METERS_PER_DEGREE,
+    ];
+    let best = 0;
+    let bestGap = Infinity;
+    for (let i = 1; i < route.points.length; i++) {
+        const [x0, y0] = toXY(route.points[i - 1]);
+        const [x1, y1] = toXY(route.points[i]);
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const span = dx * dx + dy * dy;
+        // Projection of the point (the origin) on the segment.
+        const t =
+            span > 0
+                ? Math.min(1, Math.max(0, -(x0 * dx + y0 * dy) / span))
+                : 0;
+        const gap = Math.hypot(x0 + dx * t, y0 + dy * t);
+        if (gap < bestGap) {
+            bestGap = gap;
+            best =
+                route.cumulative[i - 1] +
+                t * (route.cumulative[i] - route.cumulative[i - 1]);
+        }
+    }
+    return best;
+}
+
+/** `point` moved `meters` ahead along `bearing` (back when negative). */
+export function offsetAhead(
+    point: LngLat,
+    bearing: number,
+    meters: number,
+): LngLat {
+    return offsetSideways(point, bearing - 90, meters);
+}
+
 /**
  * Where the walker is on the rail: the route's length less what is left
  * ahead of their progress.
@@ -134,6 +187,70 @@ export function railBearing(route: MeasuredRoute, distance: number): number {
     const east = (to[0] - from[0]) * metersPerDegreeLng;
     const north = (to[1] - from[1]) * METERS_PER_DEGREE;
     return ((Math.atan2(east, north) * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * The camera's offset from the route for a sideways drag of `dragged`
+ * meters: held back near the route (a quarter of the drag right on it),
+ * then more and more free, and fully free past `reach`. The same curve
+ * draws the camera in when the drag comes back towards the route.
+ */
+export function magnetOffset(dragged: number, reach: number): number {
+    if (reach <= 0) return dragged;
+    const x = Math.abs(dragged) / reach;
+    if (x >= 1) return dragged;
+    const smooth = x * x * (3 - 2 * x);
+    return dragged * (RAIL_MAGNET_HOLD + (1 - RAIL_MAGNET_HOLD) * smooth);
+}
+
+/**
+ * `point` moved `meters` to the right of `bearing` (to the left when
+ * negative).
+ */
+export function offsetSideways(
+    point: LngLat,
+    bearing: number,
+    meters: number,
+): LngLat {
+    const right = ((bearing + 90) * Math.PI) / 180;
+    const metersPerDegreeLng =
+        METERS_PER_DEGREE * Math.cos((point[1] * Math.PI) / 180);
+    return [
+        point[0] + (meters * Math.sin(right)) / metersPerDegreeLng,
+        point[1] + (meters * Math.cos(right)) / METERS_PER_DEGREE,
+    ];
+}
+
+/**
+ * How far `point` lies to the right of `origin` facing `bearing`, in
+ * meters (negative on the left).
+ */
+export function sideOffset(
+    point: LngLat,
+    origin: LngLat,
+    bearing: number,
+): number {
+    const metersPerDegreeLng =
+        METERS_PER_DEGREE * Math.cos((origin[1] * Math.PI) / 180);
+    const east = (point[0] - origin[0]) * metersPerDegreeLng;
+    const north = (point[1] - origin[1]) * METERS_PER_DEGREE;
+    const right = ((bearing + 90) * Math.PI) / 180;
+    return east * Math.sin(right) + north * Math.cos(right);
+}
+
+/**
+ * `value` moved towards `target` over `elapsed` ms, covering 63 % of the
+ * way every `smoothing` ms: a motion that eases into its target, whatever
+ * the frame rate.
+ */
+export function chase(
+    value: number,
+    target: number,
+    elapsed: number,
+    smoothing: number,
+): number {
+    if (smoothing <= 0) return target;
+    return value + (target - value) * (1 - Math.exp(-elapsed / smoothing));
 }
 
 /**

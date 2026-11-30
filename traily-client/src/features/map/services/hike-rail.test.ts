@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 
 import {
+    chase,
     clampToRoute,
     dragToRailMeters,
     lineLength,
+    magnetOffset,
     measureRoute,
+    nearestRailDistance,
+    offsetAhead,
+    offsetSideways,
     pointOnRoute,
     railBearing,
     routeFrom,
+    sideOffset,
     walkerRailDistance,
 } from "./hike-rail";
 
@@ -100,5 +106,83 @@ describe("dragToRailMeters", () => {
         expect(dragToRailMeters(100, 18, 45, 60)).toBeGreaterThan(
             dragToRailMeters(100, 18, 45, 0),
         );
+    });
+});
+
+describe("magnetOffset", () => {
+    const REACH = 100;
+
+    it("holds the camera back near the route", () => {
+        const offset = magnetOffset(10, REACH);
+        expect(offset).toBeGreaterThan(0);
+        expect(offset).toBeLessThan(4);
+    });
+
+    it("lets go more and more towards the reach", () => {
+        expect(magnetOffset(80, REACH) / 80).toBeGreaterThan(
+            magnetOffset(30, REACH) / 30,
+        );
+    });
+
+    it("frees the camera past the reach, without a jump", () => {
+        expect(magnetOffset(150, REACH)).toBe(150);
+        expect(magnetOffset(99.9, REACH)).toBeCloseTo(99.9, 0);
+        expect(magnetOffset(-150, REACH)).toBe(-150);
+    });
+
+    it("grows with the drag, so the camera never goes back", () => {
+        let last = 0;
+        for (let dragged = 1; dragged <= 120; dragged++) {
+            const offset = magnetOffset(dragged, REACH);
+            expect(offset).toBeGreaterThan(last);
+            last = offset;
+        }
+    });
+});
+
+describe("sideways", () => {
+    it("moves to the right of the bearing", () => {
+        expectAt(offsetSideways(ORIGIN, 0, 20), 20, 0);
+        expectAt(offsetSideways(ORIGIN, 90, -20), 0, 20);
+    });
+
+    it("measures how far right a point lies", () => {
+        expect(sideOffset(at(15, 50), ORIGIN, 0)).toBeCloseTo(15, 1);
+        expect(sideOffset(at(15, 50), ORIGIN, 180)).toBeCloseTo(-15, 1);
+    });
+});
+
+describe("chase", () => {
+    it("covers 63 % of the way in the smoothing time", () => {
+        expect(chase(0, 100, 90, 90)).toBeCloseTo(63.2, 1);
+    });
+
+    it("lands the same whatever the frame rate", () => {
+        let fast = 0;
+        for (let i = 0; i < 6; i++) fast = chase(fast, 100, 16, 90);
+        let slow = 0;
+        for (let i = 0; i < 2; i++) slow = chase(slow, 100, 48, 90);
+        expect(fast).toBeCloseTo(slow, 6);
+    });
+});
+
+describe("nearestRailDistance", () => {
+    it("finds where the route comes closest", () => {
+        // Beside the first stretch, 30 m up it.
+        expect(nearestRailDistance(ROUTE, at(-20, 30))).toBeCloseTo(30, 0);
+        // Beside the second stretch, 40 m along it.
+        expect(nearestRailDistance(ROUTE, at(40, 130))).toBeCloseTo(140, 0);
+    });
+
+    it("stops at the route's ends", () => {
+        expect(nearestRailDistance(ROUTE, at(0, -50))).toBeCloseTo(0, 1);
+        expect(nearestRailDistance(ROUTE, at(180, 100))).toBeCloseTo(200, 0);
+    });
+});
+
+describe("offsetAhead", () => {
+    it("moves along the bearing", () => {
+        expectAt(offsetAhead(ORIGIN, 0, 30), 0, 30);
+        expectAt(offsetAhead(ORIGIN, 90, -30), -30, 0);
     });
 });

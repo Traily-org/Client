@@ -12,7 +12,9 @@ import type { LngLat } from "../types";
  * Hike in progress as the home map shows it: the walker, their own track,
  * the part of the planned route behind them, and whether the camera
  * follows them. Following stops when the map is moved by hand and comes
- * back with `recenter`, or each time the hike starts or resumes. Feeds the
+ * back with `recenter`, or each time the hike starts or resumes. Dragging
+ * the map moves the camera on the route's rail until dragged off it; it
+ * then stays free until `rejoinRail` (or `recenter`). Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
  * leaves or rejoins the route.
  */
@@ -21,10 +23,14 @@ export function useHikeMap(route: LngLat[] | undefined) {
     const running = session.status === "running";
     const active = session.status !== "idle";
     const [following, setFollowing] = useState(true);
+    const [onRail, setOnRail] = useState(true);
     const [wasRunning, setWasRunning] = useState(running);
     if (running !== wasRunning) {
         setWasRunning(running);
-        if (running) setFollowing(true);
+        if (running) {
+            setFollowing(true);
+            setOnRail(true);
+        }
     }
 
     useSimulatedLocation(session.status, route);
@@ -48,14 +54,26 @@ export function useHikeMap(route: LngLat[] | undefined) {
             track: tracking.track,
             paused: session.status === "paused",
             following,
+            onRail,
         };
     }
 
+    const canRecenter = hike !== undefined && running && !following;
     return {
         hike,
         /** Following stopped while running: show the recenter button. */
-        canRecenter: hike !== undefined && running && !following,
+        canRecenter,
+        /**
+         * The camera was dragged off the route's rail: show the button
+         * that puts it back on.
+         */
+        canRejoinRail: canRecenter && !onRail,
         stopFollowing: () => setFollowing(false),
-        recenter: () => setFollowing(true),
+        recenter: () => {
+            setFollowing(true);
+            setOnRail(true);
+        },
+        leaveRail: () => setOnRail(false),
+        rejoinRail: () => setOnRail(true),
     };
 }

@@ -83,6 +83,7 @@ interface MapboxHikeMapProps {
     pins: PhotoPin[];
     onPressPin?: (pinId: string) => void;
     onStopFollowing?: () => void;
+    onLeaveRail?: () => void;
 }
 
 function toMapboxPadding({ top, right, bottom, left }: CameraPadding) {
@@ -108,6 +109,7 @@ export function MapboxHikeMap({
     pins,
     onPressPin,
     onStopFollowing,
+    onLeaveRail,
 }: MapboxHikeMapProps) {
     const insets = useSafeAreaInsets();
     const cameraRef = useRef<Camera>(null);
@@ -121,6 +123,7 @@ export function MapboxHikeMap({
         hike,
         bottomOffset,
         onStopFollowing,
+        onLeaveRail,
         maxPitch: MAPBOX_FOLLOW_PITCH,
         relief: {
             exaggeration: MAPBOX_TERRAIN_EXAGGERATION,
@@ -166,22 +169,23 @@ export function MapboxHikeMap({
         },
     });
 
-    // One-finger drags slide the camera along the route while the hike
-    // runs; pinches stay with the map. Created once: the rail reads refs.
+    // One-finger drags move the camera on the route's magnetic rail while
+    // the hike runs: up and down along it, sideways off it against its
+    // magnet. Pinches stay with the map. Created once: the rail reads refs.
     const [railDrag] = useState(() => {
         const { rail } = hikeCamera;
-        let lastDy = 0;
+        let last = { dx: 0, dy: 0 };
         return PanResponder.create({
             onMoveShouldSetPanResponderCapture: (_, gesture) =>
                 gesture.numberActiveTouches === 1 &&
                 Math.hypot(gesture.dx, gesture.dy) > RAIL_DRAG_SLOP &&
                 rail.start(),
             onPanResponderGrant: () => {
-                lastDy = 0;
+                last = { dx: 0, dy: 0 };
             },
             onPanResponderMove: (_, gesture) => {
-                rail.move(gesture.dy - lastDy);
-                lastDy = gesture.dy;
+                rail.move(gesture.dx - last.dx, gesture.dy - last.dy);
+                last = { dx: gesture.dx, dy: gesture.dy };
             },
             onPanResponderRelease: (_, gesture) => rail.end(gesture.vy),
             onPanResponderTerminate: () => rail.end(0),
@@ -210,7 +214,7 @@ export function MapboxHikeMap({
                 attributionPosition={{ bottom: ornamentBottom, left: 96 }}
                 onCameraChanged={(state) => {
                     mapBearing.set(state.properties.heading);
-                    hikeCamera.handleZoom(state.properties.zoom);
+                    hikeCamera.handleCamera(state.properties);
                     if (state.gestures.isGestureActive && !gestureRef.current) {
                         gestureRef.current = true;
                         hikeCamera.handleMoveStart(true);

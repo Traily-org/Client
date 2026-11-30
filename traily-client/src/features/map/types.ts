@@ -64,6 +64,11 @@ export interface TrailyMapProps {
     hike?: MapHike;
     /** The map was moved by hand while the camera followed the walker. */
     onStopFollowing?: () => void;
+    /**
+     * The camera was dragged off the route's rail, past its magnet: the
+     * map now moves freely (see `MapHike.onRail`).
+     */
+    onLeaveRail?: () => void;
 }
 
 /** Where the walker is, and the way they face. */
@@ -104,6 +109,13 @@ export interface MapHike {
      * `onStopFollowing` fires, back on to recenter.
      */
     following: boolean;
+    /**
+     * While running, dragging the map moves the camera on the route's
+     * magnetic rail (on maps that have one). Dragged off past the magnet,
+     * the map moves freely: turn it off when `onLeaveRail` fires, back on
+     * to put the camera back on the rail where it is closest.
+     */
+    onRail: boolean;
 }
 
 /** Photo thumbnail pinned on the map, e.g. a point of interest. */

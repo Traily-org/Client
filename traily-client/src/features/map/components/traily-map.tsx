@@ -76,6 +76,7 @@ export function TrailyMap({
     onViewportChange,
     hike,
     onStopFollowing,
+    onLeaveRail,
 }: TrailyMapProps) {
     const insets = useSafeAreaInsets();
     const mode = useMapMode();
@@ -309,6 +310,7 @@ export function TrailyMap({
                     pins={pins}
                     onPressPin={onPressPin}
                     onStopFollowing={onStopFollowing}
+                    onLeaveRail={onLeaveRail}
                 />
             )}
             {SHOW_MAPTILER_LEGAL_NOTICES && !mapboxHike && (

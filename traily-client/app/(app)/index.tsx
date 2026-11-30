@@ -5,6 +5,7 @@ import { PhotoViewer } from "@/components/photo-viewer";
 
 import {
     HikeActionBar,
+    HikeRailButton,
     HikeRecenterButton,
     HikeStatusCard,
     selectHikeTrail,
@@ -51,7 +52,9 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 // ends. Once the hike starts, the map switches to the hike view (TRA-140):
 // the camera follows the walker, turned to their heading, until the map is
 // moved by hand (a button recenters it); on pause it shows the whole trail,
-// and the trail walked once the hike ends.
+// and the trail walked once the hike ends. On the Mapbox view, dragging moves
+// the camera on the trail's magnetic rail; dragged off it, the map is free
+// until a second button puts it back on the rail.
 export default function MapScreen() {
     const router = useRouter();
     const hike = useHikeSession();
@@ -81,12 +84,18 @@ export default function MapScreen() {
                 onPressMap={mapTrails.closeFocus}
                 hike={hikeMap.hike}
                 onStopFollowing={hikeMap.stopFollowing}
+                onLeaveRail={hikeMap.leaveRail}
             />
             <HikeActionBar cornerButtonSize={cornerButtonSize} />
             <HikeRecenterButton
                 visible={hikeMap.canRecenter}
                 cornerButtonSize={cornerButtonSize}
                 onPress={hikeMap.recenter}
+            />
+            <HikeRailButton
+                visible={hikeMap.canRejoinRail}
+                cornerButtonSize={cornerButtonSize}
+                onPress={hikeMap.rejoinRail}
             />
             <TrailPreview
                 trailId={mapTrails.previewTrailId}
