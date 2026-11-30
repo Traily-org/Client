@@ -47,7 +47,6 @@ import {
     RAIL_MAGNET_REACH_PT,
     railBearing,
     routeFrom,
-    sideOffset,
     walkerRailDistance,
 } from "../services/hike-rail";
 import type { MapHike } from "../types";
@@ -67,16 +66,37 @@ const DEBUG_EVERY_STEPS = 3;
  * finger put it, in ms: it keeps close to the finger, without the jerks
  * of uneven touch events.
  */
-const RAIL_FOLLOW_MS = 90;
-/** Same for the bearing and tilt, slower: they turn with the bends. */
-const RAIL_TURN_MS = 350;
-const RAIL_TILT_MS = 500;
+const RAIL_FOLLOW_MS = 120;
+/** Same for the bearing, slower: it turns with the bends. */
+const RAIL_TURN_MS = 500;
+/**
+ * Same for the tilt: looking further down when the relief hides the way
+ * on, and slowly back up once it shows again, so bumps and hollows in a
+ * row don't rock the camera.
+ */
+const RAIL_TILT_DOWN_MS = 800;
+const RAIL_TILT_UP_MS = 2000;
+/**
+ * Each frame on the rail is a short glide of this many ms, rather than a
+ * jump: the map smooths out the frames that come late.
+ */
+const RAIL_FRAME_GLIDE_MS = 100;
+/**
+ * Same for the gap left when the camera gets on the rail (from the walker
+ * or from where it was left free): it closes without a jump.
+ */
+const RAIL_JOIN_MS = 250;
 /** Same for the camera let go near the route, drawn back onto it. */
 const RAIL_SNAP_MS = 220;
 /** Farthest the camera can be dragged away from the route, in meters. */
 const RAIL_MAX_OFFSET_M = 5000;
 /** Least time between two relief measures on the rail, in ms. */
-const RAIL_RELIEF_INTERVAL_MS = 300;
+const RAIL_RELIEF_INTERVAL_MS = 500;
+/**
+ * Least change of the tilt the relief asks for, in degrees: smaller ones
+ * come and go with each bump, and would rock the camera.
+ */
+const MIN_RELIEF_PITCH_CHANGE = 3;
 /** Glide speed under which the camera stops on the rail, in m/ms. */
 const RAIL_MIN_GLIDE_SPEED = 0.002;
 
@@ -99,6 +119,12 @@ interface UseHikeCameraOptions {
     onStopFollowing?: () => void;
     /** The camera was dragged off the route's rail, past its magnet. */
     onLeaveRail?: () => void;
+    /**
+     * Ground point under the camera's focus right now (where the walker
+     * sits on screen), to put the camera back on the rail from exactly
+     * there. The camera's reported center otherwise.
+     */
+    focusCoordinate?: () => Promise<LngLat | null>;
     /** Tilt while following on flat ground: the map engine's maximum. */
     maxPitch?: number;
     /**
@@ -167,6 +193,7 @@ export function useHikeCamera({
     controls,
     onStopFollowing,
     onLeaveRail,
+    focusCoordinate,
     maxPitch = FOLLOW_PITCH,
     relief,
 }: UseHikeCameraOptions) {
@@ -219,6 +246,13 @@ export function useHikeCamera({
     const freeTargetRef = useRef<LngLat | null>(null);
     const freeViewRef = useRef<LngLat | null>(null);
     const freeLookRef = useRef({ bearing: 0, pitch: 0 });
+    // Dragged past the magnet during the current drag: the map gets its
+    // gestures back only once the finger lifts, so the two never move the
+    // camera at once.
+    const leftRailRef = useRef(false);
+    // Gap between where the camera was when it got on the rail and its
+    // place on the rail, in degrees, closing over the next frames.
+    const joinGapRef = useRef<LngLat>([0, 0]);
 
     // What the rail reads between renders: its moves run outside them.
     const latestRef = useRef({
@@ -299,12 +333,17 @@ export function useHikeCamera({
             points,
             elevations,
         );
-        reliefPitchRef.current = getVisiblePitch(
+        const wanted = getVisiblePitch(
             profile,
             cameraDistance,
             latest.maxPitch,
             ground.exaggeration,
         );
+        if (
+            Math.abs(wanted - reliefPitchRef.current) >= MIN_RELIEF_PITCH_CHANGE
+        ) {
+            reliefPitchRef.current = wanted;
+        }
         reliefDebugRef.current = `relief ${profile.length}/${points.length} heights, wants ${reliefPitchRef.current}°`;
     }
 
@@ -444,15 +483,29 @@ export function useHikeCamera({
                     chase(0, turn, elapsed, RAIL_TURN_MS) +
                     360) %
                 360,
-            pitch: chase(previous.pitch, wantedPitch, elapsed, RAIL_TILT_MS),
+            pitch: chase(
+                previous.pitch,
+                wantedPitch,
+                elapsed,
+                wantedPitch < previous.pitch
+                    ? RAIL_TILT_DOWN_MS
+                    : RAIL_TILT_UP_MS,
+            ),
         };
         railViewRef.current = view;
 
-        const center = offsetSideways(
+        const onRoute = offsetSideways(
             pointOnRoute(rail, distance),
             view.bearing,
             offset,
         );
+        const [gapLng, gapLat] = joinGapRef.current;
+        const gap: LngLat = [
+            chase(gapLng, 0, elapsed, RAIL_JOIN_MS),
+            chase(gapLat, 0, elapsed, RAIL_JOIN_MS),
+        ];
+        joinGapRef.current = gap;
+        const center: LngLat = [onRoute[0] + gap[0], onRoute[1] + gap[1]];
         const frameView: FollowView = {
             bearing: view.bearing,
             pitch: view.pitch,
@@ -467,8 +520,8 @@ export function useHikeCamera({
             ),
             // The map keeps its zoom: a pinch may be changing it.
             zoom: undefined,
-            // Each frame lands at once: the frames make the motion.
-            duration: 0,
+            duration: RAIL_FRAME_GLIDE_MS,
+            easing: "linear",
         });
 
         const now = Date.now();
@@ -482,6 +535,8 @@ export function useHikeCamera({
             );
         }
         return (
+            Math.abs(gap[0]) < 1e-7 &&
+            Math.abs(gap[1]) < 1e-7 &&
             Math.abs(target.distance - distance) < 0.05 &&
             Math.abs(wantedOffset - offset) < 0.05 &&
             Math.abs(turnBetween(view.bearing, wantedBearing)) < 0.3 &&
@@ -511,7 +566,8 @@ export function useHikeCamera({
                 false,
             ),
             zoom: undefined,
-            duration: 0,
+            duration: RAIL_FRAME_GLIDE_MS,
+            easing: "linear",
         });
         return (
             Math.abs(target[0] - center[0]) < 1e-7 &&
@@ -594,6 +650,25 @@ export function useHikeCamera({
         }
     }
 
+    /**
+     * Gets the camera on the rail at `distance`, starting from `from`
+     * (where it is now) and facing as it does: the gap closes over the
+     * next frames.
+     */
+    function joinRailFrom(
+        rail: ReturnType<typeof measureRoute>,
+        distance: number,
+        from: LngLat,
+        bearing: number,
+        pitch: number,
+    ) {
+        const onRoute = pointOnRoute(rail, distance);
+        railTargetRef.current = { distance, dragged: 0 };
+        railViewRef.current = { distance, offset: 0, bearing, pitch };
+        joinGapRef.current = [from[0] - onRoute[0], from[1] - onRoute[1]];
+        railSpeedRef.current = 0;
+    }
+
     function stopRail() {
         if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
         frameRef.current = null;
@@ -604,6 +679,8 @@ export function useHikeCamera({
         draggingRef.current = false;
         freeTargetRef.current = null;
         freeViewRef.current = null;
+        leftRailRef.current = false;
+        joinGapRef.current = [0, 0];
     }
 
     // Back on the walker (recentered, paused, over): off the rail.
@@ -614,30 +691,22 @@ export function useHikeCamera({
 
     // Back on the rail by hand: where the route is closest to the camera,
     // which glides onto it.
-    const rejoinRail = useEffectEvent(() => {
+    const rejoinRail = useEffectEvent(async () => {
         const camera = cameraStateRef.current;
         if (!hike || !camera || !running || following) return;
-        const rail = measureRoute(hike.route);
-        const distance = nearestRailDistance(rail, camera.center);
-        railTargetRef.current = { distance, dragged: 0 };
-        railViewRef.current = {
-            distance,
-            offset: sideOffset(
-                camera.center,
-                pointOnRoute(rail, distance),
-                camera.bearing,
-            ),
-            bearing: camera.bearing,
-            pitch: camera.pitch,
-        };
-        railSpeedRef.current = 0;
+        const from = (await focusCoordinate?.()) ?? camera.center;
+        const latest = latestRef.current;
+        if (!latest.hike || !latest.hike.onRail || latest.following) return;
+        const rail = measureRoute(latest.hike.route);
+        const distance = nearestRailDistance(rail, from);
+        joinRailFrom(rail, distance, from, camera.bearing, camera.pitch);
         scheduleRailFrame();
     });
     const wasOnRailRef = useRef(onRail);
     useEffect(() => {
         const was = wasOnRailRef.current;
         wasOnRailRef.current = onRail;
-        if (onRail && !was) rejoinRail();
+        if (onRail && !was) void rejoinRail();
     }, [onRail]);
 
     /** Meters along the rail for `points` dragged down the screen. */
@@ -722,20 +791,15 @@ export function useHikeCamera({
                         rail,
                         latest.hike.upcomingRoute,
                     );
-                    railTargetRef.current = { distance, dragged: 0 };
+                    const camera = cameraStateRef.current;
                     const motion = motionRef.current?.view;
-                    railViewRef.current = motion
-                        ? {
-                              distance,
-                              offset: sideOffset(
-                                  latest.hike.position.lngLat,
-                                  pointOnRoute(rail, distance),
-                                  motion.bearing,
-                              ),
-                              bearing: motion.bearing,
-                              pitch: motion.pitch,
-                          }
-                        : null;
+                    joinRailFrom(
+                        rail,
+                        distance,
+                        latest.hike.position.lngLat,
+                        camera?.bearing ?? motion?.bearing ?? 0,
+                        camera?.pitch ?? motion?.pitch ?? latest.maxPitch,
+                    );
                 }
                 draggingRef.current = true;
                 railSpeedRef.current = 0;
@@ -800,7 +864,7 @@ export function useHikeCamera({
                     railTargetRef.current = null;
                     railViewRef.current = null;
                     railSpeedRef.current = 0;
-                    latest.onLeaveRail?.();
+                    leftRailRef.current = true;
                     scheduleRailFrame();
                     return;
                 }
@@ -811,6 +875,10 @@ export function useHikeCamera({
             /** The finger lifted at `vy` points per ms down the screen. */
             end(vy: number) {
                 draggingRef.current = false;
+                if (leftRailRef.current) {
+                    leftRailRef.current = false;
+                    latestRef.current.onLeaveRail?.();
+                }
                 // Off the rail, the camera just lands where the finger left
                 // it.
                 railSpeedRef.current = freeTargetRef.current

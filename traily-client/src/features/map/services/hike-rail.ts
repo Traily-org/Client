@@ -20,7 +20,7 @@ const MAX_TILT_STRETCH = 2.5;
  * Share of that ground the camera slides by: under the finger's own
  * scale, so the way ahead scrolls by at a readable pace.
  */
-const RAIL_DRAG_SPEED = 0.55;
+const RAIL_DRAG_SPEED = 0.4;
 
 /** Speed of the slide left once the finger lifts, halved every … ms. */
 export const RAIL_GLIDE_HALF_LIFE_MS = 200;

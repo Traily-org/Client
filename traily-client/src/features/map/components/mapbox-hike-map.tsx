@@ -134,6 +134,18 @@ export function MapboxHikeMap({
         bottomOffset,
         onStopFollowing,
         onLeaveRail,
+        // The ground under the walker's spot on screen.
+        focusCoordinate: async () => {
+            try {
+                const point = await mapRef.current?.getCoordinateFromView([
+                    width / 2,
+                    height * (1 - FOLLOW_FOCUS_FROM_BOTTOM),
+                ]);
+                return point ? [point[0], point[1]] : null;
+            } catch {
+                return null;
+            }
+        },
         maxPitch: MAPBOX_FOLLOW_PITCH,
         relief: {
             exaggeration: MAPBOX_TERRAIN_EXAGGERATION,

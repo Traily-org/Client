@@ -67,8 +67,8 @@ const SPRING_DAMPING = 2 * 0.65 * Math.sqrt(SPRING_STIFFNESS);
 /** Speed caps, per position, and how fast the speed may grow. */
 const MAX_ZOOM_SPEED = 0.3;
 const MAX_ZOOM_ACCELERATION = 0.1;
-const MAX_PITCH_SPEED = 5;
-const MAX_PITCH_ACCELERATION = 1.5;
+const MAX_PITCH_SPEED = 3;
+const MAX_PITCH_ACCELERATION = 1;
 /** Smaller changes of the wanted zoom or tilt leave the camera still. */
 const MIN_ZOOM_GOAL_CHANGE = 0.25;
 const MIN_PITCH_GOAL_CHANGE = 2;
