@@ -81,9 +81,11 @@ const RAIL_DRAG_SLOP = 8;
 const SAME_TOUCH_MS = 400;
 
 // Mapbox logs every failed tile, flooding the console in development: show
-// each distinct message once.
+// each distinct message once. Failed tiles (no network, out of the offline
+// map) aren't errors: `reportLoadingError` warns of them, once per source.
 const loggedMessages = new Set<string>();
 Logger.setLogCallback(({ message }) => {
+    if (message.includes("Failed to load tile")) return true;
     if (loggedMessages.has(message)) return true;
     loggedMessages.add(message);
     return false;
@@ -94,7 +96,8 @@ type MapLoadingErrorPayload = Parameters<
     NonNullable<ComponentProps<typeof MapView>["onMapLoadingError"]>
 >[0];
 
-// Which source fails, once per source and error kind, in development.
+// Which source fails, once per source and error kind, in development. A
+// log, not a warning: without network, past the offline map, tiles fail.
 const loadingErrors = new Map<string, number>();
 function reportLoadingError(payload?: MapLoadingErrorPayload) {
     if (!__DEV__ || !payload) return;
@@ -102,7 +105,7 @@ function reportLoadingError(payload?: MapLoadingErrorPayload) {
     const count = (loadingErrors.get(key) ?? 0) + 1;
     loadingErrors.set(key, count);
     if (count === 1 || count % 100 === 0) {
-        console.warn(
+        console.log(
             `[mapbox] ${key} failed ×${count} (tile ${payload.tileId ?? "-"}): ${payload.error}`,
         );
     }
