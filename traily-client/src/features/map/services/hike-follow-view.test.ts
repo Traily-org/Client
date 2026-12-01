@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import {
     AUTO_MIN_ZOOM,
     getAimBearing,

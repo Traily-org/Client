@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { NO_TRACKING } from "./hike-tracking";
 import {
     getReminderDueAt,

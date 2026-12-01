@@ -1,7 +1,7 @@
-import * as MapLibre from "@maplibre/maplibre-react-native";
-import type { ReactNode } from "react";
-import { Component } from "react";
-import { Linking, Text } from "react-native";
+import * as Mapbox from "@rnmapbox/maps";
+import { NetworkStateType, useNetworkState } from "expo-network";
+import { Component, type ReactNode } from "react";
+import { Text } from "react-native";
 import {
     act,
     fireEvent,
@@ -10,39 +10,50 @@ import {
     waitFor,
 } from "@testing-library/react-native";
 
-import { getMapStyle } from "../style/map-styles";
+import { setBatterySaverPreference } from "@/hooks/use-battery-saver";
+
 import { setMapMode } from "../hooks/use-map-mode";
+import { setMapThreeD } from "../hooks/use-map-three-d";
+import { setOfflineMapType } from "../hooks/use-offline-map-type";
+import { setOfflineMapState } from "../services/offline-map-state";
 import type { MapHike, MapTrail } from "../types";
 import { TrailyMap } from "./traily-map";
 
-jest.mock("../style/map-styles", () => ({
-    ...jest.requireActual("../style/map-styles"),
-    getMapStyle: jest.fn(),
+jest.mock("expo-network", () => ({
+    NetworkStateType: { NONE: "NONE", WIFI: "WIFI", CELLULAR: "CELLULAR" },
+    useNetworkState: jest.fn(() => ({ isConnected: true, type: "WIFI" })),
 }));
 
-interface MapLibreMock {
+interface MapboxMock {
     mock: {
         props: jest.Mock<void, [string, Record<string, unknown>]>;
         map: {
-            queryRenderedFeatures: jest.Mock;
-            getViewState: jest.Mock;
+            getCoordinateFromView: jest.Mock;
+            queryTerrainElevation: jest.Mock;
+            queryRenderedFeaturesInRect: jest.Mock;
         };
-        camera: { fitBounds: jest.Mock; easeTo: jest.Mock };
+        camera: { setCamera: jest.Mock };
     };
-    OfflineManager: { setMaximumAmbientCacheSize: jest.Mock };
+    Logger: { setLogCallback: jest.Mock };
 }
 // The manual mock in __mocks__/ adds `mock` to the package (see there).
-const maplibre = MapLibre as unknown as MapLibreMock;
+const mapbox = Mapbox as unknown as MapboxMock;
 
-// Props of the last render of a mocked MapLibre component.
+// Props of the last render of a mocked Mapbox component.
 function lastProps(name: string, match?: (props: never) => boolean) {
-    const calls = maplibre.mock.props.mock.calls.filter(
+    const calls = mapbox.mock.props.mock.calls.filter(
         ([component, props]) =>
             component === name && (!match || match(props as never)),
     );
     const props = calls.at(-1)?.[1];
     if (!props) throw new Error(`${name} was not rendered`);
     return props as Record<string, (...args: never[]) => unknown>;
+}
+
+function rendered(name: string): boolean {
+    return mapbox.mock.props.mock.calls.some(
+        ([component]) => component === name,
+    );
 }
 
 class Boundary extends Component<
@@ -62,7 +73,6 @@ class Boundary extends Component<
     }
 }
 
-const STYLE = { version: 8, sources: {}, layers: [] };
 const TRAIL: MapTrail = {
     id: "semnoz",
     name: "Tour du Semnoz",
@@ -75,127 +85,180 @@ const HIKE: MapHike = {
     route: TRAIL.route,
     position: { lngLat: [6.15, 45.85], heading: 30 },
     walkedRoute: [TRAIL.route[0]],
+    upcomingRoute: [[6.15, 45.85], TRAIL.route[1]],
+    offTrail: false,
+    rejoin: null,
     track: [TRAIL.route[0]],
     paused: false,
     following: true,
+    onRail: true,
 };
 
-async function renderMap(props: Parameters<typeof TrailyMap>[0] = {}) {
-    const view = render(<TrailyMap {...props} />);
-    await screen.findByTestId("maplibre-map");
-    return view;
+function renderMap(props: Parameters<typeof TrailyMap>[0] = {}) {
+    return render(<TrailyMap {...props} />);
 }
 
 describe("TrailyMap", () => {
+    // Captured before the tests clear the mocks: set once, on load.
+    const logCallback = mapbox.Logger.setLogCallback.mock
+        .calls[0]?.[0] as (log: { message: string }) => boolean;
+
     beforeEach(() => {
-        setMapMode("trail");
-        jest.mocked(getMapStyle).mockResolvedValue(STYLE);
+        process.env.EXPO_PUBLIC_MAPBOX_TOKEN = "pk.test";
+        setMapMode("satellite");
+        setMapThreeD(true);
+        setBatterySaverPreference("off");
+        setOfflineMapState({ status: "idle" });
     });
     afterEach(() => {
         jest.clearAllMocks();
         jest.restoreAllMocks();
     });
 
-    // Must stay first: TrailyMap sets the cache size once per module load.
-    it("renders the loaded style and raises the ambient cache ceiling once", async () => {
-        const first = await renderMap();
-        first.unmount();
-        await renderMap();
+    it("draws the chosen base map in 3D, Mapbox's logo above the buttons", () => {
+        renderMap({ bottomOffset: 60 });
 
-        expect(getMapStyle).toHaveBeenCalledWith("trail");
-        expect(lastProps("Map").mapStyle).toBe(STYLE);
-        const { setMaximumAmbientCacheSize } = maplibre.OfflineManager;
-        expect(setMaximumAmbientCacheSize).toHaveBeenCalledTimes(1);
-        expect(setMaximumAmbientCacheSize).toHaveBeenCalledWith(
-            200 * 1024 * 1024,
+        const map = lastProps("MapView");
+        expect(map.styleURL).toBe(
+            "mapbox://styles/mapbox/satellite-streets-v12",
         );
+        expect(map.compassEnabled).toBe(false);
+        expect(map.scaleBarEnabled).toBe(false);
+        expect(rendered("Terrain")).toBe(true);
     });
 
-    it("loads the style of the mode picked in the settings", async () => {
-        await renderMap();
+    it("switches to the relief map picked in the settings", () => {
+        renderMap();
         act(() => setMapMode("topo"));
-        await waitFor(() => expect(getMapStyle).toHaveBeenCalledWith("topo"));
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/outdoors-v12",
+        );
     });
 
-    it("hands a style error to the error boundary before any style has loaded", async () => {
+    it("stays flat with the 3D switch off", () => {
+        setMapThreeD(false);
+        renderMap();
+        expect(rendered("Terrain")).toBe(false);
+    });
+
+    it("draws lighter while saving battery: relief map, flat, fewer frames", () => {
+        setBatterySaverPreference("on");
+        renderMap();
+
+        const map = lastProps("MapView");
+        expect(map.styleURL).toBe("mapbox://styles/mapbox/outdoors-v12");
+        expect(map.preferredFramesPerSecond).toBe(30);
+        expect(rendered("Terrain")).toBe(false);
+    });
+
+    it("shows the offline map's base map without network", () => {
+        jest.mocked(useNetworkState).mockReturnValue({
+            isConnected: false,
+            type: NetworkStateType.NONE,
+        });
+        setOfflineMapType("topo");
+        setOfflineMapState({ status: "ready" });
+        renderMap();
+
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/outdoors-v12",
+        );
+    });
+
+    it("hands a missing token to the error boundary", () => {
         jest.spyOn(console, "error").mockImplementation(() => {});
-        jest.mocked(getMapStyle).mockRejectedValue(
-            new Error("EXPO_PUBLIC_MAPTILER_KEY is not set"),
-        );
-        render(
-            <Boundary>
-                <TrailyMap />
-            </Boundary>,
-        );
-        expect(
-            await screen.findByText(/EXPO_PUBLIC_MAPTILER_KEY/),
-        ).toBeTruthy();
-        expect(screen.queryByTestId("maplibre-map")).toBeNull();
+        jest.isolateModules(() => {
+            delete process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const { TrailyMap: FreshMap } = require("./traily-map");
+            render(
+                <Boundary>
+                    <FreshMap />
+                </Boundary>,
+            );
+        });
+        expect(screen.getByText(/EXPO_PUBLIC_MAPBOX_TOKEN/)).toBeTruthy();
     });
 
-    it("opens MapTiler's site from the legal logo", async () => {
-        const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
-        await renderMap();
-        fireEvent.press(screen.getByLabelText("MapTiler logo"));
-        expect(openURL).toHaveBeenCalledWith("https://www.maptiler.com");
-    });
-
-    it("frames a touched trail, then reports it", async () => {
+    it("frames a touched trail, then reports it, not the map's press", () => {
         const onPressTrail = jest.fn();
         const onPressMap = jest.fn();
-        await renderMap({ trails: [TRAIL], onPressTrail, onPressMap });
-        const stopPropagation = jest.fn();
+        renderMap({ trails: [TRAIL], onPressTrail, onPressMap });
 
         lastProps(
-            "GeoJSONSource",
+            "ShapeSource",
             (p: { id: string }) => p.id === "trails",
         ).onPress({
-            nativeEvent: { features: [{ properties: { trailId: "semnoz" } }] },
-            stopPropagation,
+            features: [{ properties: { trailId: "semnoz" } }],
         } as never);
+        lastProps("MapView").onPress();
 
-        expect(maplibre.mock.camera.fitBounds).toHaveBeenCalledWith(
-            [6.1, 45.8, 6.2, 45.9],
-            expect.objectContaining({ duration: 700 }),
+        expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
+            expect.objectContaining({
+                bounds: { ne: [6.2, 45.9], sw: [6.1, 45.8] },
+                animationMode: "easeTo",
+            }),
         );
         expect(onPressTrail).toHaveBeenCalledWith("semnoz");
-        expect(stopPropagation).toHaveBeenCalled();
         expect(onPressMap).not.toHaveBeenCalled();
+    });
+
+    it("reports a press beside the trails to the map", () => {
+        const onPressMap = jest.fn();
+        renderMap({ trails: [TRAIL], onPressMap });
+        lastProps("MapView").onPress();
+        expect(onPressMap).toHaveBeenCalled();
     });
 
     it("finds a long-pressed trail around the finger", async () => {
         const onPressTrail = jest.fn();
-        maplibre.mock.map.queryRenderedFeatures.mockResolvedValue([
-            { properties: {} },
-            { properties: { trailId: "semnoz" } },
-        ]);
-        await renderMap({ trails: [TRAIL], onPressTrail });
+        mapbox.mock.map.queryRenderedFeaturesInRect.mockResolvedValue({
+            type: "FeatureCollection",
+            features: [
+                { properties: {} },
+                { properties: { trailId: "semnoz" } },
+            ],
+        });
+        renderMap({ trails: [TRAIL], onPressTrail });
 
         await act(async () => {
-            lastProps("Map").onLongPress({
-                nativeEvent: { point: [100, 200] },
+            lastProps("MapView").onLongPress({
+                properties: { screenPointX: 100, screenPointY: 200 },
             } as never);
         });
 
-        expect(maplibre.mock.map.queryRenderedFeatures).toHaveBeenCalledWith(
-            [
-                [78, 178],
-                [122, 222],
-            ],
-            { layers: ["trails-line", "trails-start"] },
+        expect(
+            mapbox.mock.map.queryRenderedFeaturesInRect,
+        ).toHaveBeenCalledWith(
+            [178, 78, 222, 122],
+            [],
+            ["trails-line", "trails-start"],
         );
         expect(onPressTrail).toHaveBeenCalledWith("semnoz");
     });
 
-    it("ignores a touch on a trail the map doesn't show, or during a hike", async () => {
+    it("ignores a long press beside the trails, or a failed query", async () => {
+        const onPressTrail = jest.fn();
+        renderMap({ trails: [TRAIL], onPressTrail });
+        mapbox.mock.map.queryRenderedFeaturesInRect.mockRejectedValueOnce(
+            new Error("detached"),
+        );
+        await act(async () => {
+            lastProps("MapView").onLongPress({
+                properties: { screenPointX: 10, screenPointY: 20 },
+            } as never);
+        });
+        expect(onPressTrail).not.toHaveBeenCalled();
+    });
+
+    it("ignores a touch on a trail the map doesn't show, or during a hike", () => {
         const onPressTrail = jest.fn();
         const touch = {
-            nativeEvent: { features: [{ properties: { trailId: "semnoz" } }] },
-            stopPropagation: jest.fn(),
+            features: [{ properties: { trailId: "semnoz" } }],
         } as never;
-        const view = await renderMap({ onPressTrail });
+        const view = renderMap({ onPressTrail });
         lastProps(
-            "GeoJSONSource",
+            "ShapeSource",
             (p: { id: string }) => p.id === "trails",
         ).onPress(touch);
         view.rerender(
@@ -206,40 +269,44 @@ describe("TrailyMap", () => {
             />,
         );
         lastProps(
-            "GeoJSONSource",
+            "ShapeSource",
             (p: { id: string }) => p.id === "trails",
         ).onPress(touch);
 
         expect(onPressTrail).not.toHaveBeenCalled();
     });
 
-    it("reports the viewport once loaded and after each move", async () => {
+    it("reports the viewport each time the map stands still", () => {
         const onViewportChange = jest.fn();
-        maplibre.mock.map.getViewState.mockResolvedValue({
-            bounds: [6, 45, 7, 46],
-            zoom: 11,
-        });
-        await renderMap({ onViewportChange });
+        renderMap({ onViewportChange });
 
-        await act(async () => lastProps("Map").onDidFinishLoadingMap());
-        lastProps("Map").onRegionDidChange({
-            nativeEvent: {
-                bounds: [6.1, 45.1, 6.9, 45.9],
-                zoom: 12,
-                bearing: 0,
-                userInteraction: true,
+        lastProps("MapView").onMapIdle({
+            properties: {
+                bounds: { ne: [7, 46], sw: [6, 45] },
+                zoom: 11,
             },
         } as never);
 
-        expect(onViewportChange.mock.calls).toEqual([
-            [{ bounds: [6, 45, 7, 46], zoom: 11 }],
-            [{ bounds: [6.1, 45.1, 6.9, 45.9], zoom: 12 }],
-        ]);
+        expect(onViewportChange).toHaveBeenCalledWith({
+            bounds: [6, 45, 7, 46],
+            zoom: 11,
+        });
     });
 
-    it("pins photos and marks the focused trail's end", async () => {
+    it("frames the picked trail once the map is loaded", () => {
+        renderMap({ trails: [TRAIL], framedTrailId: "semnoz" });
+        expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
+            expect.objectContaining({
+                bounds: { ne: [6.2, 45.9], sw: [6.1, 45.8] },
+            }),
+        );
+    });
+
+    it("pins photos and marks the focused trail's end", () => {
         const onPressPin = jest.fn();
-        await renderMap({
+        renderMap({
             trails: [TRAIL],
             focusedTrailId: "semnoz",
             pins: [
@@ -253,37 +320,48 @@ describe("TrailyMap", () => {
             onPressPin,
         });
 
-        lastProps(
-            "Marker",
-            (p: { anchor: string }) => p.anchor === "bottom",
-        ).onPress();
+        fireEvent.press(screen.getByLabelText("Lac d'Annecy"));
         expect(onPressPin).toHaveBeenCalledWith("lake");
-        expect(
-            lastProps(
-                "Marker",
-                (p: { anchor: string }) => p.anchor === "center",
-            ).lngLat,
-        ).toEqual([6.2, 45.9]);
+        const coordinates = mapbox.mock.props.mock.calls
+            .filter(([name]) => name === "MarkerView")
+            .map(([, props]) => props.coordinate);
+        expect(coordinates).toEqual(
+            expect.arrayContaining([
+                [6.12, 45.82],
+                [6.2, 45.9],
+            ]),
+        );
     });
 
     it("follows the walker, frames the route on pause and lets go when moved by hand", async () => {
         const onStopFollowing = jest.fn();
-        const view = await renderMap({ onStopFollowing });
+        const view = renderMap({ onStopFollowing });
         view.rerender(
             <TrailyMap hike={HIKE} onStopFollowing={onStopFollowing} />,
         );
 
-        expect(maplibre.mock.camera.easeTo).toHaveBeenCalledWith(
-            expect.objectContaining({
-                center: [6.15, 45.85],
-                bearing: 30,
-                easing: "ease",
-            }),
+        await waitFor(() =>
+            expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
+                expect.objectContaining({ centerCoordinate: [6.15, 45.85] }),
+            ),
         );
+        // The walker's marker and the hike's lines are drawn.
+        expect(
+            lastProps("ShapeSource", (p: { id: string }) => p.id === "hike")
+                .shape,
+        ).toMatchObject({ type: "FeatureCollection" });
 
-        lastProps("Map").onRegionWillChange({
-            nativeEvent: { userInteraction: true },
-        } as never);
+        act(() => {
+            lastProps("MapView").onCameraChanged({
+                properties: {
+                    center: [6.15, 45.85],
+                    zoom: 17,
+                    heading: 30,
+                    pitch: 60,
+                },
+                gestures: { isGestureActive: true },
+            } as never);
+        });
         expect(onStopFollowing).toHaveBeenCalledTimes(1);
 
         view.rerender(
@@ -292,9 +370,48 @@ describe("TrailyMap", () => {
                 onStopFollowing={onStopFollowing}
             />,
         );
-        expect(maplibre.mock.camera.fitBounds).toHaveBeenCalledWith(
-            [6.1, 45.8, 6.2, 45.9],
-            expect.objectContaining({ bearing: 0, pitch: 0 }),
+        expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
+            expect.objectContaining({
+                bounds: { ne: [6.2, 45.9], sw: [6.1, 45.8] },
+                heading: 0,
+                pitch: 0,
+            }),
         );
+    });
+
+    it("draws the way back to the trail off the route", () => {
+        renderMap({
+            hike: { ...HIKE, offTrail: true, rejoin: [6.16, 45.86] },
+        });
+        const shape = lastProps(
+            "ShapeSource",
+            (p: { id: string }) => p.id === "hike",
+        ).shape as unknown as {
+            features: { properties: { kind: string } }[];
+        };
+        expect(shape.features.map((f) => f.properties.kind)).toContain(
+            "rejoin",
+        );
+    });
+
+    it("logs each failing source once, and keeps failed tiles out of the errors", () => {
+        const log = jest.spyOn(console, "log").mockImplementation(() => {});
+        renderMap();
+        const payload = {
+            type: "tile",
+            sourceId: "traily-dem",
+            tileId: "8/1/2",
+            error: "offline",
+        };
+        lastProps("MapView").onMapLoadingError(payload as never);
+        lastProps("MapView").onMapLoadingError(payload as never);
+        expect(log).toHaveBeenCalledTimes(1);
+
+        expect(logCallback({ message: "Failed to load tile 8/1/2" })).toBe(
+            true,
+        );
+        expect(logCallback({ message: "style changed" })).toBe(false);
+        // Shown once only.
+        expect(logCallback({ message: "style changed" })).toBe(true);
     });
 });

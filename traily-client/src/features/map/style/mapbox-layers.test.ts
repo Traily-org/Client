@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { getHikeLayers, getTrailLayers } from "./map-styles";
 import { toMapboxLayer } from "./mapbox-layers";
 

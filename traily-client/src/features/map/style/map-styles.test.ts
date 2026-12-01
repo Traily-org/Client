@@ -57,8 +57,8 @@ describe("map styles", () => {
                 json: async () => ({ version: 8, sources: {}, layers: [] }),
             } as Response);
         const { getMapStyle } = loadMapStyles();
-        await expect(getMapStyle("trail")).rejects.toThrow("HTTP 503");
-        await expect(getMapStyle("trail")).resolves.toMatchObject({
+        await expect(getMapStyle("topo")).rejects.toThrow("HTTP 503");
+        await expect(getMapStyle("topo")).resolves.toMatchObject({
             version: 8,
         });
         expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -68,7 +68,7 @@ describe("map styles", () => {
         delete process.env.EXPO_PUBLIC_MAPTILER_KEY;
         const fetchMock = jest.spyOn(globalThis, "fetch");
         const { getMapStyle } = loadMapStyles();
-        await expect(getMapStyle("trail")).rejects.toThrow(
+        await expect(getMapStyle("topo")).rejects.toThrow(
             "EXPO_PUBLIC_MAPTILER_KEY is not set",
         );
         expect(fetchMock).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe("map styles", () => {
             }),
         } as Response);
         const { getMapStyle } = loadMapStyles();
-        const style = await getMapStyle("satellite-relief");
+        const style = await getMapStyle("satellite");
         const layerIds = (style.layers as { id: string }[]).map(
             (layer) => layer.id,
         );
@@ -110,11 +110,10 @@ describe("map styles", () => {
         });
     });
 
-    it("lists the required attributions", async () => {
-        const { getAllAttributions } = loadMapStyles();
-        expect(getAllAttributions()).toEqual([
-            "© MapTiler",
-            "© OpenStreetMap contributors",
-        ]);
+    it("lists the attributions MapTiler requires on the web map", () => {
+        const { MAP_ATTRIBUTIONS } = loadMapStyles();
+        expect(
+            MAP_ATTRIBUTIONS.map((attribution) => attribution.label),
+        ).toEqual(["© MapTiler", "© OpenStreetMap contributors"]);
     });
 });
