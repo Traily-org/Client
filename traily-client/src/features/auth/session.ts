@@ -1,8 +1,15 @@
-import { ApiError, type TokenStore } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
+import type { SessionTokenStore } from "@/lib/api/session-tokens";
 import type { UserCache } from "@/lib/secure-storage";
 import { setAnonymous, setAuthenticated } from "@/store/session";
 
-import type { AuthApi, AuthResult, LoginInput, RegisterInput } from "./types";
+import type {
+    AuthApi,
+    AuthResult,
+    LoginInput,
+    RegisterInput,
+    User,
+} from "./types";
 
 export interface SessionService {
     /** Restores the session from stored tokens; call once at startup. */
@@ -27,7 +34,7 @@ function isSessionRefused(err: unknown): boolean {
 
 export function createSessionService(
     api: AuthApi,
-    tokens: TokenStore,
+    tokens: SessionTokenStore,
     users: UserCache,
 ): SessionService {
     // Tokens kept but not confirmed by the server (offline at startup).
@@ -52,17 +59,32 @@ export function createSessionService(
     }
 
     // Asks the server who the user is. Refused: signed out. No answer: the
-    // session stays as it is, to check again later.
+    // session stays as it is, to check again later. The answer only applies
+    // to the session it was asked for: a sign out or sign in while waiting
+    // (a check runs in the background) makes it stale, and it is dropped.
     async function check() {
+        const generation = tokens.generation();
+        let user: User;
         try {
-            const user = await api.me();
+            user = await api.me();
+        } catch (err) {
+            if (!isSessionRefused(err)) throw err;
+            await tokens.runIfCurrent(generation, async (tx) => {
+                await tx.clear();
+                await users.clear();
+                setAnonymous();
+            });
             unchecked = false;
+            return;
+        }
+        await tokens.runIfCurrent(generation, async () => {
             await users.set(user);
             setAuthenticated(user);
-        } catch (err) {
-            if (isSessionRefused(err)) await signOutLocally();
-            else throw err;
-        }
+        });
+        // Applied or dropped, nothing is left to check: either this answer
+        // settled the session, or that session is gone (signed in, signed
+        // out, or ended by the API client).
+        unchecked = false;
     }
 
     return {
@@ -71,16 +93,19 @@ export function createSessionService(
                 await users.clear();
                 return setAnonymous();
             }
+            const generation = tokens.generation();
             try {
                 await check();
             } catch {
                 // Offline, timeout or server error: the tokens may still be
                 // valid. Restore the last user so the app (offline maps, hike
                 // in progress) stays usable, and check again once online.
-                unchecked = true;
-                const cached = await users.get();
-                if (cached) setAuthenticated(cached);
-                else setAnonymous();
+                await tokens.runIfCurrent(generation, async () => {
+                    unchecked = true;
+                    const cached = await users.get();
+                    if (cached) setAuthenticated(cached);
+                    else setAnonymous();
+                });
             }
         },
         revalidate() {

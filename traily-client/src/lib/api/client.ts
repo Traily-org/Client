@@ -34,8 +34,11 @@ export interface ApiClientConfig {
     timeoutMs: number;
     /** Shared with the session, so a sign out cancels a refresh in flight. */
     tokens: SessionTokenStore;
-    /** Called once the refresh token is rejected: the session is over. */
-    onSessionExpired: () => void;
+    /**
+     * Called once the refresh token is rejected: the session is over. Runs
+     * with the tokens queue held, so a sign in cannot slip in before it ends.
+     */
+    onSessionExpired: () => void | Promise<void>;
     fetch?: typeof fetch;
 }
 
@@ -191,7 +194,11 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
             };
         }
         // Signed in or out meanwhile: drop these tokens, they are stale.
-        if (!(await config.tokens.setIfCurrent(generation, next))) {
+        if (
+            !(await config.tokens.runIfCurrent(generation, (tx) =>
+                tx.set(next),
+            ))
+        ) {
             return { kind: "rejected" };
         }
         return { kind: "refreshed" };
@@ -208,9 +215,10 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     // Only ends the session the request was made in: a sign in since then
     // started another one, which a late 401 must not clear.
     async function endSession(generation: number) {
-        if (await config.tokens.clearIfCurrent(generation)) {
-            config.onSessionExpired();
-        }
+        await config.tokens.runIfCurrent(generation, async (tx) => {
+            await tx.clear();
+            await config.onSessionExpired();
+        });
     }
 
     async function request<T>(

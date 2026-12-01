@@ -1,5 +1,5 @@
 import { API_TIMEOUT_MS, API_URL } from "@/constants/config";
-import { secureTokenStore } from "@/lib/secure-storage";
+import { secureTokenStore, secureUserCache } from "@/lib/secure-storage";
 import { setAnonymous } from "@/store/session";
 
 import { createApiClient } from "./client";
@@ -12,7 +12,11 @@ export const apiClient = createApiClient({
     baseUrl: API_URL,
     timeoutMs: API_TIMEOUT_MS,
     tokens: sessionTokens,
-    onSessionExpired: setAnonymous,
+    // Same clean-up as a sign out: no tokens, and no user kept on the phone.
+    onSessionExpired: async () => {
+        await secureUserCache.clear();
+        setAnonymous();
+    },
 });
 
 export { ApiError } from "./client";

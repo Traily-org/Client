@@ -1,4 +1,5 @@
-import { ApiError, type Tokens, type TokenStore } from "@/lib/api/client";
+import { ApiError, type Tokens } from "@/lib/api/client";
+import { createSessionTokenStore } from "@/lib/api/session-tokens";
 import type { UserCache } from "@/lib/secure-storage";
 import { useSessionStore } from "@/store/session";
 
@@ -16,7 +17,7 @@ const user: User = {
 
 function memoryTokens(initial: Tokens | null = null) {
     let value = initial;
-    const store: TokenStore = {
+    const store = createSessionTokenStore({
         get: async () => value,
         set: async (t) => {
             value = t;
@@ -24,7 +25,7 @@ function memoryTokens(initial: Tokens | null = null) {
         clear: async () => {
             value = null;
         },
-    };
+    });
     return { store, current: () => value };
 }
 
@@ -313,6 +314,93 @@ describe("createSessionService", () => {
         expect(users.current()).toEqual(user);
         await service.logout();
         expect(users.current()).toBeNull();
+    });
+
+    describe("a check still waiting for the server", () => {
+        // Hydrates offline with a kept user, then starts a check whose
+        // answer the test releases with `answer`.
+        async function startPendingCheck(api: Partial<AuthApi> = {}) {
+            const tokens = memoryTokens({
+                accessToken: "a",
+                refreshToken: "r",
+            });
+            const users = memoryUsers(user);
+            let online = false;
+            let answer: (result: User | Error) => void = () => {};
+            const me = jest.fn(async () => {
+                if (!online) throw new ApiError(0, "network_error", "offline");
+                const result = await new Promise<User | Error>(
+                    (r) => (answer = r),
+                );
+                if (result instanceof Error) throw result;
+                return result;
+            });
+            const service = createSessionService(
+                fakeApi({ me, ...api }),
+                tokens.store,
+                users.cache,
+            );
+            await service.hydrate();
+            online = true;
+            const check = service.revalidate();
+            await new Promise((r) => setTimeout(r, 0));
+            return {
+                service,
+                tokens,
+                users,
+                me,
+                check,
+                answer: (r: User | Error) => answer(r),
+            };
+        }
+
+        it("does not sign the user back in after a sign out", async () => {
+            const { service, users, check, answer } = await startPendingCheck();
+            await service.logout();
+            answer(user);
+            await check;
+            expect(useSessionStore.getState()).toMatchObject({
+                status: "anonymous",
+                user: null,
+            });
+            expect(users.current()).toBeNull();
+        });
+
+        it("does not end a session signed in since", async () => {
+            const bob = { ...user, id: "u2", email: "bob@example.com" };
+            const { service, tokens, check, answer } = await startPendingCheck({
+                login: async () => ({
+                    user: bob,
+                    accessToken: "a2",
+                    refreshToken: "r2",
+                }),
+            });
+            await service.login({ email: bob.email, password: "secret12" });
+            answer(new ApiError(401, "UNAUTHORIZED", "no"));
+            await check;
+            expect(useSessionStore.getState()).toMatchObject({
+                status: "authenticated",
+                user: bob,
+            });
+            expect(tokens.current()).toEqual({
+                accessToken: "a2",
+                refreshToken: "r2",
+            });
+        });
+
+        it("stops checking once the API client ended the session", async () => {
+            const { service, tokens, me, check, answer } =
+                await startPendingCheck();
+            // What the API client does when the refresh token is refused.
+            await tokens.store.runIfCurrent(tokens.store.generation(), (tx) =>
+                tx.clear(),
+            );
+            answer(new ApiError(401, "UNAUTHORIZED", "no"));
+            await check;
+            const calls = me.mock.calls.length;
+            await service.revalidate();
+            expect(me).toHaveBeenCalledTimes(calls);
+        });
     });
 });
 
