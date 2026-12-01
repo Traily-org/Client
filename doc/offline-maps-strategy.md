@@ -36,7 +36,7 @@ Lu dans le code natif Android et iOS de `@rnmapbox/maps` 10.3.19 :
 
 ## Suites
 
-- Compte Mapbox (moyen de paiement, jeton restreint, Product Terms) : [TRA-145](https://linear.app/traily/issue/TRA-145).
+- Compte Mapbox d’équipe (moyen de paiement, jetons séparés pour le développement et la version publiée, Product Terms ; un jeton public ne peut pas être restreint à une app mobile, seulement au web) : [TRA-145](https://linear.app/traily/issue/TRA-145).
 - Gestion des cartes (limite en Mo, suppression carte par carte, rafraîchissement, délai de 7 jours) : [TRA-147](https://linear.app/traily/issue/TRA-147), basse priorité.
 - Test sur iOS : [TRA-149](https://linear.app/traily/issue/TRA-149).
 - Données du sentier disponibles hors ligne (tracé, points d'intérêt, fiche) : [TRA-130](https://linear.app/traily/issue/TRA-130), qui peut réutiliser la détection réseau `expo-network` de TRA-150.
