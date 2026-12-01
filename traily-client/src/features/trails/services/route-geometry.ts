@@ -79,3 +79,29 @@ export function pointAlongRoute(route: LngLat[], fraction: number): LngLat {
     }
     return route[route.length - 1];
 }
+
+/** Most points kept in a sketch: it is drawn small, on a card. */
+const SKETCH_MAX_POINTS = 24;
+
+/**
+ * Inverse of `routeFromSketch`: the shape of a real route, start first, fitted
+ * in a 0-1 box with y pointing down. The aspect ratio is kept, so a route
+ * going mostly north stays tall and narrow.
+ */
+export function sketchFromRoute(route: LngLat[]): Point[] {
+    if (route.length === 0) return [];
+    const shrink = Math.cos((route[0][1] * Math.PI) / 180);
+    const flat = route.map(([lng, lat]): Point => [lng * shrink, -lat]);
+    const xs = flat.map(([x]) => x);
+    const ys = flat.map(([, y]) => y);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const size = Math.max(Math.max(...xs) - minX, Math.max(...ys) - minY);
+    const step = Math.max(
+        1,
+        Math.ceil((flat.length - 1) / (SKETCH_MAX_POINTS - 1)),
+    );
+    const kept = flat.filter((_, i) => i % step === 0 || i === flat.length - 1);
+    if (size === 0) return kept.map((): Point => [0.5, 0.5]);
+    return kept.map(([x, y]): Point => [(x - minX) / size, (y - minY) / size]);
+}

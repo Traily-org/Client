@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { nextNearbyArea } from "./nearby-area";
 
 describe("nextNearbyArea", () => {

@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { ApiError } from "@/lib/api/client";
 
 import { authErrorMessage } from "./error-message";
@@ -60,6 +58,24 @@ describe("authErrorMessage", () => {
         ["INTERNAL_ERROR", 500, "Une erreur est survenue, réessayez"],
     ])("maps %s", (code, status, message) => {
         expect(authErrorMessage(new ApiError(status, code, "x"))).toBe(message);
+    });
+
+    it.each([
+        [
+            "account banned until 2026-12-31T12:00:00Z",
+            "Ce compte est suspendu jusqu'au 31 décembre 2026",
+        ],
+        ["account permanently banned", "Ce compte est suspendu définitivement"],
+        [
+            "this email address is banned",
+            "Cette adresse e-mail ne peut pas être utilisée",
+        ],
+        ["account banned until someday", "Ce compte est suspendu"],
+        ["banned", "Ce compte est suspendu"],
+    ])("explains a ban: %s", (apiMessage, message) => {
+        expect(
+            authErrorMessage(new ApiError(403, "ACCOUNT_BANNED", apiMessage)),
+        ).toBe(message);
     });
 
     it("handles non-API errors", () => {

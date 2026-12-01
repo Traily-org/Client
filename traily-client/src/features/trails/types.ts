@@ -1,4 +1,5 @@
-export type TrailDifficulty = "easy" | "medium" | "hard";
+/** Same values as the API (`trail_difficulty`), from easiest to hardest. */
+export type TrailDifficulty = "easy" | "moderate" | "hard" | "expert";
 
 /** `[longitude, latitude]`, the GeoJSON and MapLibre order. */
 export type LngLat = [number, number];
@@ -10,7 +11,8 @@ export interface Trail {
     location: string;
     distanceKm: number;
     elevationGainM: number;
-    durationMin: number;
+    /** Estimated duration; null when the API has none. */
+    durationMin: number | null;
     difficulty: TrailDifficulty;
     /**
      * Rough shape of the route, start first, normalized to a 0-1 box (y

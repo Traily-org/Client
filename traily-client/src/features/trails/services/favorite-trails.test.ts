@@ -1,5 +1,3 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
     getFavoriteTrailIds,
     subscribeFavoriteTrails,
@@ -8,7 +6,7 @@ import {
 
 describe("toggleFavoriteTrail", () => {
     it("adds then removes a trail and notifies with a new set", () => {
-        const listener = vi.fn();
+        const listener = jest.fn();
         const unsubscribe = subscribeFavoriteTrails(listener);
         const before = getFavoriteTrailIds();
 

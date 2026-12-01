@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { formatDistance, formatDuration, getInitials } from "./trail-format";
 
 describe("formatDistance", () => {

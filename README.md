@@ -83,18 +83,18 @@ pnpm start
 
 ### Commandes
 
-| Commande                     | Rôle                                                               |
-| ---------------------------- | ------------------------------------------------------------------ |
-| `pnpm start`                 | démarre le serveur Metro pour le development build                 |
-| `pnpm android`               | ouvre l'app sur un émulateur ou un appareil Android                |
-| `pnpm ios`                   | ouvre l'app sur le simulateur iOS                                  |
-| `pnpm web`                   | version web, réservée au développement                             |
-| `pnpm lint`                  | analyse le code avec ESLint                                        |
-| `pnpm format`                | formate le code avec Prettier (`pnpm format:check` pour vérifier)  |
-| `pnpm typecheck`             | vérifie les types TypeScript (`tsc --noEmit`)                      |
-| `pnpm test`                  | lance les tests Vitest (`pnpm test:coverage` pour la couverture)   |
-| `pnpm expo install <paquet>` | ajoute une dépendance Expo dans une version compatible avec le SDK |
-| `npx expo-doctor@latest`     | diagnostique la configuration et les dépendances                   |
+| Commande                     | Rôle                                                                |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `pnpm start`                 | démarre le serveur Metro pour le development build                  |
+| `pnpm android`               | ouvre l'app sur un émulateur ou un appareil Android                 |
+| `pnpm ios`                   | ouvre l'app sur le simulateur iOS                                   |
+| `pnpm web`                   | version web, réservée au développement                              |
+| `pnpm lint`                  | analyse le code avec ESLint                                         |
+| `pnpm format`                | formate le code avec Prettier (`pnpm format:check` pour vérifier)   |
+| `pnpm typecheck`             | vérifie les types TypeScript (`tsc --noEmit`)                       |
+| `pnpm test`                  | lance les tests Jest (`pnpm test:coverage` : couverture avec seuil) |
+| `pnpm expo install <paquet>` | ajoute une dépendance Expo dans une version compatible avec le SDK  |
+| `npx expo-doctor@latest`     | diagnostique la configuration et les dépendances                    |
 
 En Docker, préfixer par `docker exec traily_client_dev`, par exemple `docker exec traily_client_dev pnpm lint`.
 
@@ -140,6 +140,12 @@ Le détail des règles (nommage des branches, format des commits, PR, Definition
 - [CLAUDE.md](CLAUDE.md) : guide de contexte du repo (architecture, conventions de code, état actuel, pièges connus), pour l'équipe et les agents IA
 - [doc/](doc/) : vue d'ensemble du projet, analyse du code et roadmap front
 - [Traily-org/Docs](https://github.com/Traily-org/Docs) : documents de cadrage (produit, architecture, process, qualité)
+
+## Tests frontend
+
+Jest avec `jest-expo` et React Native Testing Library couvre les fonctions pures, composants et hooks. Le preset isole les modules natifs Expo. Le setup commun (`traily-client/jest.setup.ts`) mocke safe-area, worklets et Reanimated ; les mocks des autres modules natifs hors Expo vont dans `traily-client/__mocks__/<paquet>` (ex. MapLibre) et s'appliquent à tous les tests. Les appels réseau se mockent dans chaque test. Ces tests ne remplacent pas une validation sur appareil. La CI lance `pnpm test:coverage`, qui échoue sous 60 % de lignes, instructions et fonctions, ou 50 % de branches.
+
+Depuis `traily-client/` : `pnpm test:watch` pour le mode interactif, `pnpm exec jest chemin/vers/fichier.test.ts` pour un fichier et `pnpm test -- --runInBand` pour une exécution séquentielle.
 
 ## Licence
 

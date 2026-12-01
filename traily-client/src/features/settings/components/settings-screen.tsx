@@ -36,6 +36,7 @@ import {
     useBatterySaver,
     useBatterySaverPreference,
 } from "@/hooks/use-battery-saver";
+import { PhotoOutboxDevSection } from "@/features/photo-outbox";
 import {
     setThemePreference,
     useThemePreference,
@@ -303,6 +304,8 @@ export function SettingsScreen() {
                         />
                     </Link>
                 </ListSection>
+
+                {__DEV__ && <PhotoOutboxDevSection />}
 
                 <ListSection>
                     {/* The root guard then shows the login screen. */}
