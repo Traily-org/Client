@@ -382,6 +382,13 @@ export function useHikeCamera({
         lastRouteRef.current = null;
         if (last) frame(last);
     }, [active]);
+    // Paused: the whole route, north up and flat.
+    const framePaused = useEffectEvent(() => {
+        if (route) frame(route);
+    });
+    useEffect(() => {
+        if (paused) framePaused();
+    }, [paused]);
 
     const follow = useEffectEvent((entering: boolean) => {
         if (!hike) return;
