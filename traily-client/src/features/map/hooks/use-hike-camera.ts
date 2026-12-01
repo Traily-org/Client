@@ -416,7 +416,7 @@ export function useHikeCamera({
                 `[hike camera] aim ${bearing.toFixed(0)}° (walker ${walkerHeading.toFixed(0)}°, camera ${motion.view.bearing.toFixed(0)}°)` +
                     ` · zoom ${motion.view.zoom.toFixed(2)} → ${target.zoom.toFixed(2)}` +
                     ` · pitch ${motion.view.pitch.toFixed(0)}° → ${pitch.toFixed(0)}°` +
-                    ` · ${reliefDebugRef.current}`,
+                    ` · ${relief ? reliefDebugRef.current : "no relief"}`,
             );
         }
         controls.follow(

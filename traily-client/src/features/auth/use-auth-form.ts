@@ -24,13 +24,13 @@ export function useAuthForm<T extends object>(
         setFormError(null);
         if (hasErrors(nextErrors) || pending) return;
         setPending(true);
+        // No `finally`: the React Compiler doesn't compile it yet.
         try {
             await submit(values);
         } catch (err) {
             setFormError(authErrorMessage(err));
-        } finally {
-            setPending(false);
         }
+        setPending(false);
     }
 
     return { values, errors, formError, pending, setField, onSubmit };
