@@ -134,7 +134,7 @@ export function HikeStatusCard() {
     const summary =
         `Randonnée ${status.label.toLowerCase()}, ${time}, ${distance}` +
         (offTrail ? `, hors tracé à ${offTrail}` : "") +
-        (offlineMap ? `, ${offlineMap.label(offlinePercent)}` : "");
+        (offlineMap ? `, ${offlineMap.label(offlineMapState)}` : "");
 
     // Expanded, the card is a plain glass pane rather than one big button:
     // its header collapses it and the actions are buttons of their own.
@@ -237,7 +237,7 @@ export function HikeStatusCard() {
                                     color={offlineMap.color}
                                 />
                                 <Text style={styles.note}>
-                                    {offlineMap.label(offlinePercent)}
+                                    {offlineMap.label(offlineMapState)}
                                 </Text>
                             </View>
                         )}
@@ -381,8 +381,8 @@ export function HikeStatusCard() {
 const OFFLINE_MAP_TEXT: Record<
     OfflineMapState["status"],
     {
-        /** Given the percentage done while downloading. */
-        label: (percent: string | null) => string;
+        /** Given the state: the share done, the network waited for. */
+        label: (state: OfflineMapState) => string;
         color: string;
         ios: SFSymbol;
         material: AndroidSymbol;
@@ -390,10 +390,22 @@ const OFFLINE_MAP_TEXT: Record<
 > = {
     idle: null,
     downloading: {
-        label: (percent) => `Carte hors ligne : ${percent ?? "0 %"}`,
+        label: (state) =>
+            state.status === "downloading"
+                ? `Carte hors ligne : ${Math.floor(state.percentage)} %`
+                : "Carte hors ligne",
         color: ON_GLASS_MUTED,
         ios: "arrow.down.circle",
         material: "download",
+    },
+    waiting: {
+        label: (state) =>
+            state.status === "waiting" && state.network === "wifi"
+                ? "Carte hors ligne : en attente du Wi-Fi"
+                : "Carte hors ligne : en attente du réseau",
+        color: ON_GLASS_MUTED,
+        ios: "wifi",
+        material: "wifi",
     },
     ready: {
         label: () => "Carte disponible hors ligne",

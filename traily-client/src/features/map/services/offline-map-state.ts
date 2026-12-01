@@ -2,14 +2,20 @@
  * Offline map of the picked trail:
  * - `idle`: no trail picked, or no offline maps (web);
  * - `downloading`: `percentage` done, 0-100;
+ * - `waiting`: for Wi-Fi (mobile data not allowed in the settings), or for
+ *   any network;
  * - `ready`: the map works without network along the trail;
  * - `failed`: the download stopped (no network, no access to the tiles).
  */
 export type OfflineMapState =
     | { status: "idle" }
     | { status: "downloading"; percentage: number }
+    | { status: "waiting"; network: OfflineMapNetwork }
     | { status: "ready" }
     | { status: "failed" };
+
+/** Network an offline map waits for to download. */
+export type OfflineMapNetwork = "wifi" | "any";
 
 export const OFFLINE_MAP_IDLE: OfflineMapState = { status: "idle" };
 

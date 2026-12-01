@@ -3,26 +3,46 @@ import { describe, expect, it } from "vitest";
 import {
     describePackCounts,
     getOfflineBounds,
-    getOfflinePackName,
+    getOfflinePacks,
+    getOverallPercentage,
     getPacksToDelete,
     MAX_OFFLINE_PACKS,
+    OFFLINE_ELEVATION_MAX_ZOOM,
     OFFLINE_MARGIN_M,
+    OFFLINE_MAX_ZOOMS,
 } from "./offline-trail-plan";
 
 const METERS_PER_DEGREE = 111_320;
 
 describe("offline trail plan", () => {
-    it("names one map per trail, base map and 3D", () => {
+    it("plans the base map shown, without relief in 2D", () => {
         expect(
-            getOfflinePackName({ trailId: "42", mode: "topo", terrain: false }),
-        ).toBe("trail-v2-42-topo");
-        expect(
-            getOfflinePackName({
-                trailId: "42",
-                mode: "satellite",
-                terrain: true,
-            }),
-        ).toBe("trail-v2-42-satellite-3d");
+            getOfflinePacks({ trailId: "42", mode: "topo", terrain: false }),
+        ).toEqual([
+            {
+                name: "trail-v3-42-topo",
+                mode: "topo",
+                maxZoom: OFFLINE_MAX_ZOOMS.topo,
+                elevation: false,
+            },
+        ]);
+    });
+
+    it("plans the relief on its own, coarser, in 3D", () => {
+        const packs = getOfflinePacks({
+            trailId: "42",
+            mode: "satellite",
+            terrain: true,
+        });
+        expect(packs.map(({ name }) => name)).toEqual([
+            "trail-v3-42-satellite",
+            "trail-v3-42-relief",
+        ]);
+        expect(packs[0].maxZoom).toBe(15);
+        expect(packs[1]).toMatchObject({
+            maxZoom: OFFLINE_ELEVATION_MAX_ZOOM,
+            elevation: true,
+        });
     });
 
     it("keeps a margin around the route, north-east corner first", () => {
@@ -38,29 +58,39 @@ describe("offline trail plan", () => {
         expect(6 - west).toBeCloseTo(east - 6.01, 9);
     });
 
-    it("deletes the oldest trail maps past the limit", () => {
+    it("deletes the oldest trail packs past the limit", () => {
         const packs = Array.from({ length: MAX_OFFLINE_PACKS + 1 }, (_, i) => ({
-            name: `trail-v2-${i}-topo`,
+            name: `trail-v3-${i}-topo`,
             savedAt: i,
         }));
         packs.push({ name: "someone-else", savedAt: -1 });
         // The oldest one, asked for again, stays: the next oldest goes.
-        expect(getPacksToDelete(packs, "trail-v2-0-topo")).toEqual([
-            "trail-v2-1-topo",
+        expect(getPacksToDelete(packs, ["trail-v3-0-topo"])).toEqual([
+            "trail-v3-1-topo",
         ]);
+        // Two asked for: room for one less of the others.
         expect(
-            getPacksToDelete(packs, `trail-v2-${MAX_OFFLINE_PACKS}-topo`),
-        ).toEqual(["trail-v2-0-topo"]);
+            getPacksToDelete(packs, [
+                `trail-v3-${MAX_OFFLINE_PACKS}-topo`,
+                "trail-v3-new-relief",
+            ]),
+        ).toEqual(["trail-v3-1-topo", "trail-v3-0-topo"]);
     });
 
-    it("deletes the trail maps of an older version", () => {
+    it("deletes the trail packs of an older version", () => {
         const packs = [
-            { name: "trail-42-satellite-3d", savedAt: 5 },
-            { name: "trail-v2-42-satellite-3d", savedAt: 6 },
+            { name: "trail-v2-42-satellite-3d", savedAt: 5 },
+            { name: "trail-v3-42-satellite", savedAt: 6 },
         ];
-        expect(getPacksToDelete(packs, "trail-v2-42-satellite-3d")).toEqual([
-            "trail-42-satellite-3d",
+        expect(getPacksToDelete(packs, ["trail-v3-42-satellite"])).toEqual([
+            "trail-v2-42-satellite-3d",
         ]);
+    });
+
+    it("adds up the packs downloaded in turn", () => {
+        expect(getOverallPercentage(0, 2, 50)).toBe(25);
+        expect(getOverallPercentage(1, 2, 50)).toBe(75);
+        expect(getOverallPercentage(0, 1, 40)).toBe(40);
     });
 
     it("sums up a download for the development log", () => {

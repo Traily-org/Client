@@ -9,6 +9,11 @@ export { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "./hooks/use-map-mode";
 export { setMapThreeD, useMapThreeD } from "./hooks/use-map-three-d";
 export { useOfflineMapState } from "./hooks/use-offline-map-state";
 export {
+    OFFLINE_NETWORK_OPTIONS,
+    setOfflineNetwork,
+    useOfflineNetwork,
+} from "./hooks/use-offline-network";
+export {
     type OfflineTrail,
     useOfflineTrailMap,
 } from "./hooks/use-offline-trail-map";

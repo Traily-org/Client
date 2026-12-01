@@ -1,13 +1,17 @@
 import { offlineManager } from "@rnmapbox/maps";
 
-import { setOfflineMapState } from "./offline-map-state";
+import {
+    type OfflineMapNetwork,
+    setOfflineMapState,
+} from "./offline-map-state";
 import {
     describePackCounts,
     getOfflineBounds,
-    getOfflinePackName,
+    getOfflinePacks,
+    getOverallPercentage,
     getPacksToDelete,
-    OFFLINE_MAX_ZOOM,
     OFFLINE_MIN_ZOOM,
+    type OfflinePackPlan,
     type OfflineTrailMap,
     type PackCounts,
 } from "./offline-trail-plan";
@@ -25,28 +29,56 @@ interface PackProgress extends PackCounts {
     percentage: number | null;
 }
 
-// Pack being downloaded or checked, null when none: answers about an older
-// one are ignored.
-let currentName: string | null = null;
-// Development log: when the current download started, and the last quarter
-// logged.
-let startedAt = 0;
-let loggedQuarter = 0;
+/**
+ * Whether the network allows downloading now (Wi-Fi, or any network, as
+ * the settings want), and what to wait for when it doesn't.
+ */
+export interface OfflineDownloadNetwork {
+    canDownload: boolean;
+    /** What to wait for when it can't. */
+    waitingFor: OfflineMapNetwork;
+}
 
-function onProgress(name: string) {
-    return (_pack: unknown, progress: PackProgress) => {
-        if (name !== currentName) return;
-        if (progress.state === "complete") {
-            if (__DEV__) {
-                const summary = describePackCounts(
-                    progress,
-                    Date.now() - startedAt,
-                );
-                console.log(`[offline map] ${name} ready: ${summary}`);
+// The current request: answers about an older one are ignored.
+let currentKey: string | null = null;
+let currentJob = 0;
+// Pack downloading now, and how to end the wait on it once stopped.
+let activePack: string | null = null;
+let cancelActive: (() => void) | null = null;
+
+/**
+ * Downloads one pack (or resumes it) and resolves once it's complete:
+ * true, or false when the request was stopped meanwhile.
+ */
+function downloadPack(
+    job: number,
+    plan: OfflinePackPlan,
+    route: LngLat[],
+    trailId: string,
+    existing: boolean,
+    onShare: (percentage: number) => void,
+): Promise<boolean> {
+    const { name } = plan;
+    const startedAt = Date.now();
+    let loggedQuarter = 0;
+    return new Promise<boolean>((resolve, reject) => {
+        activePack = name;
+        cancelActive = () => resolve(false);
+        const onProgress = (_pack: unknown, progress: PackProgress) => {
+            if (job !== currentJob) return;
+            if (progress.state === "complete") {
+                if (__DEV__) {
+                    const summary = describePackCounts(
+                        progress,
+                        Date.now() - startedAt,
+                    );
+                    console.log(`[offline map] ${name} ready: ${summary}`);
+                }
+                resolve(true);
+                return;
             }
-            setOfflineMapState({ status: "ready" });
-        } else {
-            const quarter = Math.floor((progress.percentage ?? 0) / 25);
+            const percentage = progress.percentage ?? 0;
+            const quarter = Math.floor(percentage / 25);
             if (__DEV__ && quarter > loggedQuarter && quarter < 4) {
                 loggedQuarter = quarter;
                 const summary = describePackCounts(
@@ -57,26 +89,41 @@ function onProgress(name: string) {
                     `[offline map] ${name} ${quarter * 25} %: ${summary}`,
                 );
             }
-            setOfflineMapState({
-                status: "downloading",
-                percentage: progress.percentage ?? 0,
-            });
-        }
-    };
-}
-
-function onError(name: string) {
-    return (_pack: unknown, error: { message: string }) => {
-        if (name !== currentName) return;
+            onShare(percentage);
+        };
+        const onError = (_pack: unknown, error: { message: string }) => {
+            if (job !== currentJob) return;
+            reject(new Error(`${name}: ${error.message}`));
+        };
+        const started = existing
+            ? offlineManager
+                  .subscribe(name, onProgress, onError)
+                  .then(() => offlineManager.getPack(name))
+                  .then((pack) => pack?.resume())
+            : offlineManager.createPack(
+                  {
+                      name,
+                      styleURL: getMapboxStyleURL(plan.mode),
+                      bounds: getOfflineBounds(route),
+                      minZoom: OFFLINE_MIN_ZOOM,
+                      maxZoom: plan.maxZoom,
+                      tilesets: plan.elevation ? [MAPBOX_DEM_URL] : [],
+                      metadata: { trailId, savedAt: Date.now() },
+                  },
+                  onProgress,
+                  onError,
+              );
         if (__DEV__) {
-            console.log(`[offline map] ${name} failed: ${error.message}`);
+            console.log(
+                `[offline map] ${name} ${existing ? "resumed" : "downloading"}`,
+            );
         }
-        setOfflineMapState({ status: "failed" });
-    };
+        started.catch(reject);
+    });
 }
 
-/** Packs to delete, from the metadata the trail maps were saved with. */
-async function deleteOldPacks(keep: string) {
+/** Deletes the packs of older versions, and the oldest past the limit. */
+async function deleteOldPacks(keep: string[]) {
     const packs = await offlineManager.getPacks();
     const saved = packs.map((pack) => {
         const metadata: unknown = pack.metadata;
@@ -90,84 +137,112 @@ async function deleteOldPacks(keep: string) {
         return { name: String(pack.name), savedAt };
     });
     for (const name of getPacksToDelete(saved, keep)) {
-        if (__DEV__)
-            console.log(
-                `[offline map] ${name} deleted (older version or past the limit)`,
-            );
+        if (__DEV__) console.log(`[offline map] ${name} deleted`);
         await offlineManager.deletePack(name);
     }
 }
 
-async function download(name: string, map: OfflineTrailMap, route: LngLat[]) {
+/**
+ * Downloads the packs in turn, those already complete only checked. Stops
+ * at the first one to download while the network isn't allowed.
+ */
+async function savePacks(
+    job: number,
+    plans: OfflinePackPlan[],
+    route: LngLat[],
+    trailId: string,
+    network: OfflineDownloadNetwork,
+) {
     ensureMapboxToken();
-    const existing = await offlineManager.getPack(name);
-    if (name !== currentName) return;
-    if (existing) {
-        const status = await existing.status();
-        if (name !== currentName) return;
-        if (String(status.state) === "complete") {
-            if (__DEV__) {
-                const summary = describePackCounts(status, null);
-                console.log(`[offline map] ${name} already saved: ${summary}`);
+    for (const [index, plan] of plans.entries()) {
+        const pack = await offlineManager.getPack(plan.name);
+        if (job !== currentJob) return;
+        if (pack) {
+            const status = await pack.status();
+            if (job !== currentJob) return;
+            if (String(status.state) === "complete") {
+                if (__DEV__) {
+                    const summary = describePackCounts(status, null);
+                    console.log(
+                        `[offline map] ${plan.name} already saved: ${summary}`,
+                    );
+                }
+                continue;
             }
-            setOfflineMapState({ status: "ready" });
+        }
+        if (!network.canDownload) {
+            setOfflineMapState({
+                status: "waiting",
+                network: network.waitingFor,
+            });
             return;
         }
-        // Started before (another trail picked, app closed): carry on.
-        if (__DEV__) console.log(`[offline map] ${name} resumed`);
-        await offlineManager.subscribe(name, onProgress(name), onError(name));
-        await existing.resume();
-    } else {
-        if (__DEV__) console.log(`[offline map] ${name} downloading`);
-        await offlineManager.createPack(
-            {
-                name,
-                styleURL: getMapboxStyleURL(map.mode),
-                bounds: getOfflineBounds(route),
-                minZoom: OFFLINE_MIN_ZOOM,
-                maxZoom: OFFLINE_MAX_ZOOM,
-                // The elevation tiles too, for the 3D relief.
-                tilesets: map.terrain ? [MAPBOX_DEM_URL] : [],
-                metadata: { trailId: map.trailId, savedAt: Date.now() },
-            },
-            onProgress(name),
-            onError(name),
+        const onShare = (percentage: number) =>
+            setOfflineMapState({
+                status: "downloading",
+                percentage: getOverallPercentage(
+                    index,
+                    plans.length,
+                    percentage,
+                ),
+            });
+        onShare(0);
+        const done = await downloadPack(
+            job,
+            plan,
+            route,
+            trailId,
+            pack !== undefined,
+            onShare,
         );
+        activePack = null;
+        cancelActive = null;
+        if (!done || job !== currentJob) return;
     }
-    await deleteOldPacks(name);
+    setOfflineMapState({ status: "ready" });
+    await deleteOldPacks(plans.map(({ name }) => name));
 }
 
 /**
- * Downloads the map along a trail (`route`), in the base map shown and with
- * the 3D relief if shown, for the hike to go on without network. Kept on
- * the device for next time; a map already there is only checked. The
- * progress goes to the offline map state.
+ * Keeps the map along a trail (`route`) on the device, in the base map
+ * shown and with the 3D relief if shown, for the hike to go on without
+ * network: the packs not saved yet are downloaded when `network` allows,
+ * waited for otherwise. The progress goes to the offline map state.
  */
-export function downloadTrailMap(map: OfflineTrailMap, route: LngLat[]) {
-    const name = getOfflinePackName(map);
-    if (name === currentName) return;
+export function downloadTrailMap(
+    map: OfflineTrailMap,
+    route: LngLat[],
+    network: OfflineDownloadNetwork,
+) {
+    const plans = getOfflinePacks(map);
+    const key =
+        plans.map(({ name }) => name).join("+") +
+        (network.canDownload ? "" : `?${network.waitingFor}`);
+    if (key === currentKey) return;
     stopTrailMapDownload();
-    currentName = name;
-    startedAt = Date.now();
-    loggedQuarter = 0;
-    setOfflineMapState({ status: "downloading", percentage: 0 });
-    download(name, map, route).catch((error: unknown) => {
-        if (name !== currentName) return;
-        if (__DEV__) {
-            console.log(`[offline map] ${name} failed: ${String(error)}`);
-        }
-        setOfflineMapState({ status: "failed" });
-    });
+    currentKey = key;
+    const job = ++currentJob;
+    savePacks(job, plans, route, map.trailId, network).catch(
+        (error: unknown) => {
+            if (job !== currentJob) return;
+            if (__DEV__) console.log(`[offline map] failed: ${String(error)}`);
+            setOfflineMapState({ status: "failed" });
+        },
+    );
 }
 
 /**
- * Stops the current download, if any (the trail was let go, or another
- * base map is shown): what came down stays for next time.
+ * Stops the current download, if any (the trail was let go, another base
+ * map is shown, the network changed): what came down stays for next time.
  */
 export function stopTrailMapDownload() {
-    const name = currentName;
-    currentName = null;
+    currentKey = null;
+    currentJob++;
     setOfflineMapState({ status: "idle" });
+    const name = activePack;
+    activePack = null;
+    cancelActive?.();
+    cancelActive = null;
     if (!name) return;
     offlineManager.unsubscribe(name);
     void offlineManager

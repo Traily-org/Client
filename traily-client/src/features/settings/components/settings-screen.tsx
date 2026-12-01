@@ -17,10 +17,13 @@ import {
 } from "@/features/hike-session";
 import {
     MAP_MODE_OPTIONS,
+    OFFLINE_NETWORK_OPTIONS,
     setMapMode,
     setMapThreeD,
+    setOfflineNetwork,
     useMapMode,
     useMapThreeD,
+    useOfflineNetwork,
 } from "@/features/map";
 import {
     setBatterySaverPreference,
@@ -74,6 +77,7 @@ export function SettingsScreen() {
     const themePreference = useThemePreference();
     const mapMode = useMapMode();
     const mapThreeD = useMapThreeD();
+    const offlineNetwork = useOfflineNetwork();
     const batterySaver = useBatterySaverPreference();
     // On now (chosen, or the phone's power saver): relief map, in 2D.
     const savingBattery = useBatterySaver();
@@ -173,6 +177,17 @@ export function SettingsScreen() {
                         options={BATTERY_SAVER_OPTIONS}
                         value={batterySaver}
                         onChange={setBatterySaverPreference}
+                    />
+                    <ListChoiceRow
+                        label="Cartes hors ligne"
+                        description="La carte du sentier choisi se télécharge pour la rando sans réseau : plusieurs dizaines de Mo en Satellite."
+                        icon={{
+                            ios: "arrow.down.circle",
+                            material: "download",
+                        }}
+                        options={OFFLINE_NETWORK_OPTIONS}
+                        value={offlineNetwork}
+                        onChange={setOfflineNetwork}
                     />
                     {/* Bonus feature 11.2 (TRA-75). */}
                     <ListSwitchRow
