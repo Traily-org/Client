@@ -115,10 +115,10 @@ Tous assignés à Yohann, liés à TRA-134. TRA-150 ayant livré l'essentiel du 
 
 | Ticket | Ce qui reste |
 | --- | --- |
-| [TRA-145](https://linear.app/traily/issue/TRA-145) Configurer le compte Mapbox | la validation par l'équipe est actée dans TRA-150 ; restent le moyen de paiement, la restriction du jeton et la lecture des Product Terms |
-| [TRA-146](https://linear.app/traily/issue/TRA-146) Télécharger la carte d'un sentier avant de partir | couvert par TRA-150 (proposition au choix du sentier, Wi-Fi par défaut, fond hors ligne sans réseau) : à clore |
-| [TRA-147](https://linear.app/traily/issue/TRA-147) Gérer le stockage des cartes hors ligne | limite en Mo plutôt qu'en nombre de packs, suppression carte par carte (section 5), après les mesures de TRA-149 |
-| [TRA-148](https://linear.app/traily/issue/TRA-148) Rafraîchir les cartes hors ligne | rafraîchir une carte utilisée régulièrement, et revoir le délai de 7 jours (section 6) |
+| [TRA-145](https://linear.app/traily/issue/TRA-145) Configurer le compte Mapbox (paiement, jeton, conditions) | la validation par l'équipe est actée dans TRA-150 ; restent le moyen de paiement, la restriction du jeton et la lecture des Product Terms |
+| [TRA-146](https://linear.app/traily/issue/TRA-146) Télécharger la carte d'un sentier avant de partir | clos (doublon de TRA-150 : proposition au choix du sentier, Wi-Fi par défaut, fond hors ligne sans réseau) |
+| [TRA-147](https://linear.app/traily/issue/TRA-147) Limiter les cartes hors ligne en taille et les supprimer une par une | limite en Mo plutôt qu'en nombre de packs, suppression carte par carte (section 5), après les mesures de TRA-149 |
+| [TRA-148](https://linear.app/traily/issue/TRA-148) Rafraîchir les cartes hors ligne et revoir leur délai d'expiration | rafraîchir une carte utilisée régulièrement, et revoir le délai de 7 jours (section 6) |
 | [TRA-149](https://linear.app/traily/issue/TRA-149) Tester les cartes hors ligne en coupure réelle sur Android et iOS | inchangé : scénarios de coupure, iOS, tailles mesurées sur un long sentier |
 
 La persistance des données du sentier reste dans [TRA-130](https://linear.app/traily/issue/TRA-130) : un commentaire y renvoie à ce document.
