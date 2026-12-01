@@ -48,6 +48,7 @@ import {
 import { useHikeCamera } from "../hooks/use-hike-camera";
 import { useMapMode } from "../hooks/use-map-mode";
 import { useMapThreeD } from "../hooks/use-map-three-d";
+import { useOfflineBaseMap } from "../hooks/use-offline-base-map";
 import { toHikeGeoJSON } from "../services/hike-geojson";
 import type { RailFocusStore } from "../services/rail-focus";
 import { getTrailId, toTrailsGeoJSON } from "../services/trails-geojson";
@@ -289,7 +290,9 @@ export function TrailyMap({
     const { width, height } = useWindowDimensions();
     const profile = getMapboxProfile(useBatterySaver());
     const chosenMode = useMapMode();
-    const mode = profile.baseMap ?? chosenMode;
+    // Without network, the base map saved for offline use, if any.
+    const offlineMode = useOfflineBaseMap();
+    const mode = offlineMode ?? profile.baseMap ?? chosenMode;
     const threeD = useMapThreeD();
     const terrain = hasTerrain(threeD, profile);
     const mapRef = useRef<MapView>(null);

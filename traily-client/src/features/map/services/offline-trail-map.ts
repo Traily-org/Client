@@ -151,6 +151,7 @@ async function savePacks(
     route: LngLat[],
     trailId: string,
     network: OfflineDownloadNetwork,
+    requested: boolean,
 ) {
     ensureMapboxToken();
     for (const [index, plan] of plans.entries()) {
@@ -168,6 +169,10 @@ async function savePacks(
                 }
                 continue;
             }
+        } else if (!requested) {
+            // Neither saved nor started: the walker chooses.
+            setOfflineMapState({ status: "absent" });
+            return;
         }
         if (!network.canDownload) {
             setOfflineMapState({
@@ -203,25 +208,28 @@ async function savePacks(
 }
 
 /**
- * Keeps the map along a trail (`route`) on the device, in the base map
- * shown and with the 3D relief if shown, for the hike to go on without
- * network: the packs not saved yet are downloaded when `network` allows,
- * waited for otherwise. The progress goes to the offline map state.
+ * Finds the map along a trail (`route`) on the device, in the base map and
+ * with the 3D relief of `map`, for the hike to go on without network.
+ * Once `requested` (or started before), the packs not saved yet are
+ * downloaded when `network` allows, waited for otherwise. The progress
+ * goes to the offline map state.
  */
 export function downloadTrailMap(
     map: OfflineTrailMap,
     route: LngLat[],
     network: OfflineDownloadNetwork,
+    requested: boolean,
 ) {
     const plans = getOfflinePacks(map);
     const key =
         plans.map(({ name }) => name).join("+") +
-        (network.canDownload ? "" : `?${network.waitingFor}`);
+        (network.canDownload ? "" : `?${network.waitingFor}`) +
+        (requested ? "!" : "");
     if (key === currentKey) return;
     stopTrailMapDownload();
     currentKey = key;
     const job = ++currentJob;
-    savePacks(job, plans, route, map.trailId, network).catch(
+    savePacks(job, plans, route, map.trailId, network, requested).catch(
         (error: unknown) => {
             if (job !== currentJob) return;
             if (__DEV__) console.log(`[offline map] failed: ${String(error)}`);

@@ -17,7 +17,7 @@ import type { LngLat } from "../types";
  * then stays free until `rejoinRail` (or `recenter`). Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
  * leaves or rejoins the route, and now and then on a long detour. Keeps
- * the map along the picked trail for offline use.
+ * offers to keep the map along the picked trail for offline use.
  */
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
@@ -37,7 +37,7 @@ export function useHikeMap(route: LngLat[] | undefined) {
     useSimulatedLocation(session.status, route);
     useOfflineTrailMap(
         session.trail && route && route.length >= 2
-            ? { id: session.trail.id, route }
+            ? { id: session.trail.id, name: session.trail.name, route }
             : null,
     );
     const tracking = session.tracking;

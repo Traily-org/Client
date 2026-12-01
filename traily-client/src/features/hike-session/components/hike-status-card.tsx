@@ -31,7 +31,11 @@ import {
     ON_GLASS_MUTED,
 } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
-import { type OfflineMapState, useOfflineMapState } from "@/features/map";
+import {
+    type OfflineMapState,
+    openOfflineOffer,
+    useOfflineMapState,
+} from "@/features/map";
 import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
@@ -241,6 +245,17 @@ export function HikeStatusCard() {
                                 </Text>
                             </View>
                         )}
+                        {offlineMapState.status === "absent" && (
+                            <ActionButton
+                                label="Télécharger la carte hors ligne"
+                                onPress={() =>
+                                    openOfflineOffer({
+                                        id: trail.id,
+                                        name: trail.name,
+                                    })
+                                }
+                            />
+                        )}
 
                         {session.status !== "idle" &&
                             (confirmingEnd ? (
@@ -389,6 +404,12 @@ const OFFLINE_MAP_TEXT: Record<
     } | null
 > = {
     idle: null,
+    absent: {
+        label: () => "Carte pas encore disponible hors ligne",
+        color: ON_GLASS_MUTED,
+        ios: "icloud.slash",
+        material: "cloud_off",
+    },
     downloading: {
         label: (state) =>
             state.status === "downloading"

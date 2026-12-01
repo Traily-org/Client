@@ -1,6 +1,7 @@
 /**
  * Offline map of the picked trail:
  * - `idle`: no trail picked, or no offline maps (web);
+ * - `absent`: not on the device, nor asked for: the walker may download it;
  * - `downloading`: `percentage` done, 0-100;
  * - `waiting`: for Wi-Fi (mobile data not allowed in the settings), or for
  *   any network;
@@ -9,6 +10,7 @@
  */
 export type OfflineMapState =
     | { status: "idle" }
+    | { status: "absent" }
     | { status: "downloading"; percentage: number }
     | { status: "waiting"; network: OfflineMapNetwork }
     | { status: "ready" }

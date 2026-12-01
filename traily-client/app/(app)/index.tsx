@@ -12,7 +12,12 @@ import {
     useHikeMap,
     useHikeSession,
 } from "@/features/hike-session";
-import { MapControls, TrailyMap, useCornerButtonSize } from "@/features/map";
+import {
+    MapControls,
+    OfflineMapOffer,
+    TrailyMap,
+    useCornerButtonSize,
+} from "@/features/map";
 import {
     TrailPreview,
     TrailResults,
@@ -54,7 +59,9 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 // moved by hand (a button recenters it); on pause it shows the whole trail,
 // and the trail walked once the hike ends. On the Mapbox view, dragging moves
 // the camera on the trail's magnetic rail; dragged off it, the map is free
-// until a second button puts it back on the rail.
+// until a second button puts it back on the rail. A trail picked whose map
+// isn't on the device yet comes with the offer to download it for offline
+// use.
 export default function MapScreen() {
     const router = useRouter();
     const hike = useHikeSession();
@@ -128,6 +135,7 @@ export default function MapScreen() {
                 photo={mapTrails.viewedPhoto}
                 onClose={mapTrails.closePhoto}
             />
+            <OfflineMapOffer />
         </View>
     );
 }

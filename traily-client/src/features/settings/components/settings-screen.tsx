@@ -20,9 +20,11 @@ import {
     OFFLINE_NETWORK_OPTIONS,
     setMapMode,
     setMapThreeD,
+    setOfflineMapType,
     setOfflineNetwork,
     useMapMode,
     useMapThreeD,
+    useOfflineMapType,
     useOfflineNetwork,
 } from "@/features/map";
 import {
@@ -78,6 +80,7 @@ export function SettingsScreen() {
     const mapMode = useMapMode();
     const mapThreeD = useMapThreeD();
     const offlineNetwork = useOfflineNetwork();
+    const offlineMapType = useOfflineMapType();
     const batterySaver = useBatterySaverPreference();
     // On now (chosen, or the phone's power saver): relief map, in 2D.
     const savingBattery = useBatterySaver();
@@ -180,11 +183,19 @@ export function SettingsScreen() {
                     />
                     <ListChoiceRow
                         label="Cartes hors ligne"
-                        description="La carte du sentier choisi se télécharge pour la rando sans réseau : plusieurs dizaines de Mo en Satellite."
+                        description="Fond téléchargé quand tu gardes la carte d’un sentier pour la rando sans réseau. Relief : plus léger. Satellite : jusqu’à 150 Mo."
                         icon={{
                             ios: "arrow.down.circle",
                             material: "download",
                         }}
+                        options={MAP_MODE_OPTIONS}
+                        value={offlineMapType ?? undefined}
+                        onChange={setOfflineMapType}
+                    />
+                    <ListChoiceRow
+                        label="Téléchargement hors ligne"
+                        description="Réseau utilisé pour télécharger la carte d’un sentier."
+                        icon={{ ios: "wifi", material: "wifi" }}
                         options={OFFLINE_NETWORK_OPTIONS}
                         value={offlineNetwork}
                         onChange={setOfflineNetwork}
