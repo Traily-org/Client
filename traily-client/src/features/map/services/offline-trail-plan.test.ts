@@ -20,8 +20,9 @@ describe("offline trail plan", () => {
             getOfflinePacks({ trailId: "42", mode: "topo", terrain: false }),
         ).toEqual([
             {
-                name: "trail-v3-42-topo",
+                name: "trail-v4-42-topo",
                 mode: "topo",
+                minZoom: 6,
                 maxZoom: OFFLINE_MAX_ZOOMS.topo,
                 elevation: false,
             },
@@ -35,11 +36,14 @@ describe("offline trail plan", () => {
             terrain: true,
         });
         expect(packs.map(({ name }) => name)).toEqual([
-            "trail-v3-42-satellite",
-            "trail-v3-42-relief",
+            "trail-v4-42-satellite",
+            "trail-v4-42-relief",
         ]);
-        expect(packs[0].maxZoom).toBe(15);
+        // The satellite imagery without its heavy coarse tiles.
+        expect(packs[0]).toMatchObject({ minZoom: 10, maxZoom: 15 });
+        // The relief over the light relief map tiles.
         expect(packs[1]).toMatchObject({
+            mode: "topo",
             maxZoom: OFFLINE_ELEVATION_MAX_ZOOM,
             elevation: true,
         });
@@ -60,30 +64,30 @@ describe("offline trail plan", () => {
 
     it("deletes the oldest trail packs past the limit", () => {
         const packs = Array.from({ length: MAX_OFFLINE_PACKS + 1 }, (_, i) => ({
-            name: `trail-v3-${i}-topo`,
+            name: `trail-v4-${i}-topo`,
             savedAt: i,
         }));
         packs.push({ name: "someone-else", savedAt: -1 });
         // The oldest one, asked for again, stays: the next oldest goes.
-        expect(getPacksToDelete(packs, ["trail-v3-0-topo"])).toEqual([
-            "trail-v3-1-topo",
+        expect(getPacksToDelete(packs, ["trail-v4-0-topo"])).toEqual([
+            "trail-v4-1-topo",
         ]);
         // Two asked for: room for one less of the others.
         expect(
             getPacksToDelete(packs, [
-                `trail-v3-${MAX_OFFLINE_PACKS}-topo`,
-                "trail-v3-new-relief",
+                `trail-v4-${MAX_OFFLINE_PACKS}-topo`,
+                "trail-v4-new-relief",
             ]),
-        ).toEqual(["trail-v3-1-topo", "trail-v3-0-topo"]);
+        ).toEqual(["trail-v4-1-topo", "trail-v4-0-topo"]);
     });
 
     it("deletes the trail packs of an older version", () => {
         const packs = [
-            { name: "trail-v2-42-satellite-3d", savedAt: 5 },
-            { name: "trail-v3-42-satellite", savedAt: 6 },
+            { name: "trail-v3-42-satellite", savedAt: 5 },
+            { name: "trail-v4-42-satellite", savedAt: 6 },
         ];
-        expect(getPacksToDelete(packs, ["trail-v3-42-satellite"])).toEqual([
-            "trail-v2-42-satellite-3d",
+        expect(getPacksToDelete(packs, ["trail-v4-42-satellite"])).toEqual([
+            "trail-v3-42-satellite",
         ]);
     });
 

@@ -3,11 +3,15 @@ import type { MapMode } from "../style/map-styles";
 type LngLat = [number, number];
 
 /**
- * Lowest zoom of a trail's offline map: the tilted camera loads coarser
- * tiles towards the horizon, and the 3D terrain elevation tiles a few zooms
- * below the map's. They cover the area in a handful of tiles.
+ * Lowest zoom of each base map offline: the tilted camera loads coarser
+ * tiles towards the horizon. Mapbox packs the coarse tiles over hundreds of
+ * kilometers around: light for the relief map (vector), tens of megabytes
+ * of satellite imagery, whose horizon stays blurry offline instead.
  */
-export const OFFLINE_MIN_ZOOM = 6;
+export const OFFLINE_MIN_ZOOMS: Record<MapMode, number> = {
+    topo: 6,
+    satellite: 10,
+};
 /**
  * Highest zoom of each base map, past which the map stretches the tiles:
  * the path's details on the relief map (vector, sharp when stretched), one
@@ -22,6 +26,11 @@ export const OFFLINE_MAX_ZOOMS: Record<MapMode, number> = {
  * along a trail, and much lighter than the zoom 14 loaded online.
  */
 export const OFFLINE_ELEVATION_MAX_ZOOM = 12;
+/**
+ * Lowest zoom of the offline elevation tiles: the 3D terrain loads them a
+ * few zooms below the map's, coarser still towards the horizon.
+ */
+export const OFFLINE_ELEVATION_MIN_ZOOM = 6;
 /** Room kept around the trail, in meters: a detour stays on the map. */
 export const OFFLINE_MARGIN_M = 500;
 /**
@@ -35,7 +44,7 @@ const PACK_PREFIX = "trail-";
  * Version of what a trail map holds (zooms, area), in its name: a map saved
  * by an older version is deleted, not taken as complete.
  */
-const PACK_VERSION = "v3";
+const PACK_VERSION = "v4";
 const METERS_PER_DEGREE = 111_320;
 
 /** What an offline map holds: one trail, in one base map, flat or in 3D. */
@@ -50,6 +59,7 @@ export interface OfflinePackPlan {
     name: string;
     /** Base map whose tiles the pack holds. */
     mode: MapMode;
+    minZoom: number;
     maxZoom: number;
     /** The pack holds the elevation tiles of the 3D relief too. */
     elevation: boolean;
@@ -57,10 +67,10 @@ export interface OfflinePackPlan {
 
 /**
  * Packs of a trail's offline map: the base map shown
- * ("trail-v3-42-satellite"), then with the 3D relief shown, the elevation
- * tiles ("trail-v3-42-relief"), shared by both base maps. The relief pack
- * also lists the base map's coarser tiles, already saved by the first one:
- * a Mapbox pack always holds its style's.
+ * ("trail-v4-42-satellite"), then with the 3D relief shown, the elevation
+ * tiles ("trail-v4-42-relief"), shared by both base maps. A Mapbox pack
+ * always holds its style's tiles too: the relief pack takes the relief
+ * map's, light, which the satellite imagery at the same zooms wouldn't be.
  */
 export function getOfflinePacks({
     trailId,
@@ -72,6 +82,7 @@ export function getOfflinePacks({
         {
             name: `${prefix}-${mode}`,
             mode,
+            minZoom: OFFLINE_MIN_ZOOMS[mode],
             maxZoom: OFFLINE_MAX_ZOOMS[mode],
             elevation: false,
         },
@@ -79,7 +90,8 @@ export function getOfflinePacks({
     if (terrain) {
         packs.push({
             name: `${prefix}-relief`,
-            mode,
+            mode: "topo",
+            minZoom: OFFLINE_ELEVATION_MIN_ZOOM,
             maxZoom: OFFLINE_ELEVATION_MAX_ZOOM,
             elevation: true,
         });
