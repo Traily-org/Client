@@ -1,6 +1,16 @@
 // HTTP client for the Go API: { data } / { error: { code, message } } envelope,
 // Bearer injection, and a single shared refresh when a request gets a 401.
 
+import { ApiError, parseRetryAfter } from "./errors";
+
+export {
+    API_ERROR_CODES,
+    ApiError,
+    isApiError,
+    type ApiErrorCode,
+    type ClientErrorCode,
+} from "./errors";
+
 export interface Tokens {
     accessToken: string;
     refreshToken: string;
@@ -10,17 +20,6 @@ export interface TokenStore {
     get(): Promise<Tokens | null>;
     set(tokens: Tokens): Promise<void>;
     clear(): Promise<void>;
-}
-
-export class ApiError extends Error {
-    constructor(
-        readonly status: number,
-        readonly code: string,
-        message: string,
-    ) {
-        super(message);
-        this.name = "ApiError";
-    }
 }
 
 export interface RequestOptions {
@@ -78,13 +77,15 @@ async function readJson(response: Response): Promise<unknown> {
     }
 }
 
-function toApiError(status: number, body: unknown): ApiError {
+function toApiError(status: number, body: unknown, headers: Headers): ApiError {
+    const retryAfterMs =
+        status === 429 ? parseRetryAfter(headers.get("Retry-After")) : null;
     const error = isRecord(body) ? body.error : undefined;
     if (isRecord(error) && typeof error.message === "string") {
         const code = typeof error.code === "string" ? error.code : "http_error";
-        return new ApiError(status, code, error.message);
+        return new ApiError(status, code, error.message, retryAfterMs);
     }
-    return new ApiError(status, "http_error", `HTTP ${status}`);
+    return new ApiError(status, "http_error", `HTTP ${status}`, retryAfterMs);
 }
 
 export function createApiClient(config: ApiClientConfig): ApiClient {
@@ -183,7 +184,9 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         }
 
         const json = await readJson(response);
-        if (!response.ok) throw toApiError(response.status, json);
+        if (!response.ok) {
+            throw toApiError(response.status, json, response.headers);
+        }
         return (isRecord(json) ? json.data : undefined) as T;
     }
 

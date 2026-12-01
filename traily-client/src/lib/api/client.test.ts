@@ -162,6 +162,28 @@ describe("createApiClient", () => {
         expect(onSessionExpired).toHaveBeenCalledTimes(1);
     });
 
+    it("reads Retry-After on a 429", async () => {
+        const { client } = setup(
+            memoryTokens(),
+            async () =>
+                new Response(
+                    JSON.stringify({
+                        error: {
+                            code: "RATE_LIMITED",
+                            message: "too many requests",
+                        },
+                    }),
+                    { status: 429, headers: { "Retry-After": "12" } },
+                ),
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 429,
+            code: "RATE_LIMITED",
+            retryAfterMs: 12_000,
+            retryable: true,
+        });
+    });
+
     it("maps network failures to network_error", async () => {
         const { client } = setup(memoryTokens(), async () => {
             throw new TypeError("Network request failed");

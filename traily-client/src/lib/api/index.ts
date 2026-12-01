@@ -11,5 +11,10 @@ export const apiClient = createApiClient({
     onSessionExpired: setAnonymous,
 });
 
-export { ApiError } from "./client";
-export type { ApiClient, RequestOptions } from "./client";
+export { API_ERROR_CODES, ApiError, isApiError } from "./client";
+export type {
+    ApiClient,
+    ApiErrorCode,
+    ClientErrorCode,
+    RequestOptions,
+} from "./client";
