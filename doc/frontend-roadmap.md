@@ -155,7 +155,7 @@ Format LINEAR_GUIDE : titre « verbe + sujet », labels Type + Domaine, priorit�
 | Documenter l'architecture front dans le Quality Plan        | Docs · Frontend    | Lucas            |
 | Mettre en place la navigation et les routes protégées       | Feature · Frontend | Lucas            |
 | Exposer les tokens du thème à Tailwind                      | Feature · Frontend | Lucas            |
-| Créer le client API typé avec mode mock                     | Feature · Frontend | à définir        |
+| Créer le client API typé (mode mock retiré par TRA-151)     | Feature · Frontend | à définir        |
 | Gérer la session utilisateur                                | Feature · Frontend | à définir        |
 | Choisir et configurer le lanceur de tests front             | Chore · Frontend   | à définir        |
 | Configurer les builds EAS                                   | Chore · Infra      | Florian          |

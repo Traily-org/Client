@@ -81,6 +81,26 @@ pnpm install
 pnpm start
 ```
 
+### Avec le backend
+
+La connexion et l'envoi des photos passent par l'API du repo [`backend`](https://github.com/Traily-org/backend) : sans elle, l'app reste sur l'écran de connexion.
+
+1. **Lancer le backend** en suivant son README : `cp .env.example .env`, générer les secrets indiqués, puis `task docker:dev`. L'API répond sur `http://localhost:8080`. `task docker:seed` crée des comptes de démo (`alice@traily.dev`, `bob@traily.dev`…).
+2. **Indiquer l'adresse de l'API** dans `traily-client/.env` avec `EXPO_PUBLIC_API_URL`, puis relancer Metro avec `--clear`. L'adresse dépend de l'appareil :
+
+   | Appareil                      | `EXPO_PUBLIC_API_URL`                                 |
+   | ----------------------------- | ----------------------------------------------------- |
+   | simulateur iOS, version web   | `http://localhost:8080/api/v1` (valeur par défaut)    |
+   | émulateur Android             | `http://10.0.2.2:8080/api/v1`                         |
+   | téléphone physique            | `http://<IP LAN du poste>:8080/api/v1`, même réseau Wi-Fi |
+
+   Sur un téléphone physique, mettre aussi l'IP LAN dans `S3_PUBLIC_URL` du `.env` du backend (`http://<IP LAN>:3900`), sinon l'envoi des photos échoue. Trouver son IP : `ipconfig getifaddr en0` (macOS), `ipconfig` (Windows), `hostname -I` (Linux).
+3. **Version web** : ajouter son origine (`http://localhost:8081`) à `CORS_ALLOWED_ORIGINS` dans le `.env` du backend, puis relancer l'API et `docker compose up garage-init`.
+
+Port 8081 : avant la PR backend #31 (TRA-143), l'Adminer du backend occupe aussi ce port. Si Metro ne démarre pas, changer le port d'Adminer dans le `docker-compose.yml` du backend ou lancer Metro sur un autre port (`pnpm start --port 8083`).
+
+**Sans backend** : passer `AUTH_REQUIRED` à `false` dans `traily-client/src/constants/config.ts` ouvre directement la carte, sans session. Les sentiers sont encore fictifs et la carte, la recherche et la rando fonctionnent ; tout ce qui appelle l'API (photos) échoue. Ne pas committer ce changement.
+
 ### Commandes
 
 | Commande                     | Rôle                                                                |
@@ -108,6 +128,7 @@ Les variables se placent dans `traily-client/.env`, qui n'est pas versionné. Se
 | `EXPO_PUBLIC_MAPTILER_KEY`           | clé [MapTiler](https://cloud.maptiler.com/account/keys/) des fonds de la carte web (développement), à restreindre à l'app dans le tableau de bord MapTiler |
 | `EXPO_PUBLIC_MAPTILER_LEGAL_NOTICES` | logo MapTiler + attribution toujours visible sur la carte web. Obligatoire avec le plan gratuit : ne mettre `false` qu'avec un plan payant ou un accord |
 | `REACT_NATIVE_PACKAGER_HOSTNAME`     | IP LAN du poste, pour atteindre Metro dans Docker depuis un téléphone                                                                               |
+| `EXPO_PUBLIC_API_URL`                | adresse de l'API Go, `/api/v1` compris (défaut `http://localhost:8080/api/v1`). Sur un téléphone physique, l'IP LAN du poste : voir [Avec le backend](#avec-le-backend) |
 
 Après un changement de `.env`, relancer Metro avec `task start -- --clear` : les valeurs sont figées dans le bundle.
 
