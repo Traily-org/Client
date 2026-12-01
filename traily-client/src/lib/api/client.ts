@@ -1,16 +1,9 @@
 // HTTP client for the Go API: { data } / { error: { code, message } } envelope,
 // Bearer injection, and a single shared refresh when a request gets a 401.
 
-export interface Tokens {
-    accessToken: string;
-    refreshToken: string;
-}
+import type { SessionTokenStore, Tokens } from "./session-tokens";
 
-export interface TokenStore {
-    get(): Promise<Tokens | null>;
-    set(tokens: Tokens): Promise<void>;
-    clear(): Promise<void>;
-}
+export type { Tokens, TokenStore } from "./session-tokens";
 
 export class ApiError extends Error {
     constructor(
@@ -39,7 +32,8 @@ export interface ApiClient {
 export interface ApiClientConfig {
     baseUrl: string;
     timeoutMs: number;
-    tokens: TokenStore;
+    /** Shared with the session, so a sign out cancels a refresh in flight. */
+    tokens: SessionTokenStore;
     /** Called once the refresh token is rejected: the session is over. */
     onSessionExpired: () => void;
     fetch?: typeof fetch;
@@ -87,29 +81,65 @@ function toApiError(status: number, body: unknown): ApiError {
     return new ApiError(status, "http_error", `HTTP ${status}`);
 }
 
+/** Status and decoded body, both read before the timeout. */
+interface ApiResponse {
+    status: number;
+    ok: boolean;
+    json: unknown;
+}
+
+/**
+ * Outcome of a refresh: new tokens, a refusal from the server (the session is
+ * over), or a failure to get an answer (offline, timeout, 429, 5xx), where the
+ * refresh token may still be valid and must be kept.
+ */
+type RefreshResult =
+    | { kind: "refreshed" }
+    | { kind: "rejected" }
+    | { kind: "unavailable"; error: ApiError };
+
+/** Answers that mean the server refuses the refresh token itself. */
+const REFRESH_REJECTED = new Set([400, 401, 403]);
+
+/** Rejects once `signal` aborts, for steps that might ignore it. */
+function whenAborted(signal: AbortSignal): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("aborted")));
+    });
+}
+
 export function createApiClient(config: ApiClientConfig): ApiClient {
     const doFetch = config.fetch ?? fetch;
-    let refreshing: Promise<boolean> | null = null;
+    let refreshing: Promise<RefreshResult> | null = null;
 
+    // The timeout covers the whole exchange, body included: fetch may resolve
+    // on the headers alone, then stall while reading the body.
     async function send(
         path: string,
         method: string,
         body: unknown,
         accessToken: string | null,
         timeoutMs = config.timeoutMs,
-    ): Promise<Response> {
+    ): Promise<ApiResponse> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
+        const aborted = whenAborted(controller.signal);
+        aborted.catch(() => {});
         const headers: Record<string, string> = { Accept: "application/json" };
         if (body !== undefined) headers["Content-Type"] = "application/json";
         if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
         try {
-            return await doFetch(`${config.baseUrl}${path}`, {
-                method,
-                headers,
-                body: body === undefined ? undefined : JSON.stringify(body),
-                signal: controller.signal,
-            });
+            const response = await Promise.race([
+                doFetch(`${config.baseUrl}${path}`, {
+                    method,
+                    headers,
+                    body: body === undefined ? undefined : JSON.stringify(body),
+                    signal: controller.signal,
+                }),
+                aborted,
+            ]);
+            const json = await Promise.race([readJson(response), aborted]);
+            return { status: response.status, ok: response.ok, json };
         } catch (err) {
             if (controller.signal.aborted) {
                 throw new ApiError(0, "timeout", "La requête a expiré");
@@ -124,34 +154,63 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         }
     }
 
-    async function refresh(): Promise<boolean> {
+    async function refresh(): Promise<RefreshResult> {
+        // A sign out or sign in after this point makes the new tokens stale.
+        const generation = config.tokens.generation();
         const tokens = await config.tokens.get();
-        if (!tokens) return false;
+        if (!tokens) return { kind: "rejected" };
+        let response: ApiResponse;
         try {
-            const response = await send(
+            response = await send(
                 "/auth/refresh",
                 "POST",
                 { refresh_token: tokens.refreshToken },
                 null,
             );
-            if (!response.ok) return false;
-            const body = await readJson(response);
-            const next = readTokens(isRecord(body) ? body.data : undefined);
-            if (!next) return false;
-            await config.tokens.set(next);
-            return true;
-        } catch {
-            // Network failure during refresh: keep the tokens, the caller gets the 401.
-            return false;
+        } catch (err) {
+            return { kind: "unavailable", error: err as ApiError };
         }
+        if (REFRESH_REJECTED.has(response.status)) return { kind: "rejected" };
+        if (!response.ok) {
+            return {
+                kind: "unavailable",
+                error: toApiError(response.status, response.json),
+            };
+        }
+        const next = readTokens(
+            isRecord(response.json) ? response.json.data : undefined,
+        );
+        if (!next) {
+            return {
+                kind: "unavailable",
+                error: new ApiError(
+                    response.status,
+                    "http_error",
+                    "Réponse de renouvellement illisible",
+                ),
+            };
+        }
+        // Signed in or out meanwhile: drop these tokens, they are stale.
+        if (!(await config.tokens.setIfCurrent(generation, next))) {
+            return { kind: "rejected" };
+        }
+        return { kind: "refreshed" };
     }
 
     // Concurrent 401s share the same refresh call.
-    function refreshOnce(): Promise<boolean> {
+    function refreshOnce(): Promise<RefreshResult> {
         refreshing ??= refresh().finally(() => {
             refreshing = null;
         });
         return refreshing;
+    }
+
+    // Only ends the session the request was made in: a sign in since then
+    // started another one, which a late 401 must not clear.
+    async function endSession(generation: number) {
+        if (await config.tokens.clearIfCurrent(generation)) {
+            config.onSessionExpired();
+        }
     }
 
     async function request<T>(
@@ -159,6 +218,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         options: RequestOptions = {},
     ): Promise<T> {
         const { method = "GET", body, auth = true, timeoutMs } = options;
+        const generation = config.tokens.generation();
         const token = auth
             ? ((await config.tokens.get())?.accessToken ?? null)
             : null;
@@ -166,7 +226,12 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         let response = await send(path, method, body, token, timeoutMs);
 
         if (response.status === 401 && auth) {
-            if (await refreshOnce()) {
+            const result = await refreshOnce();
+            if (result.kind === "unavailable") {
+                // Keep the tokens: the refresh may work once back online.
+                throw result.error;
+            }
+            if (result.kind === "refreshed") {
                 const retryToken = (await config.tokens.get())?.accessToken;
                 response = await send(
                     path,
@@ -176,15 +241,12 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
                     timeoutMs,
                 );
             }
-            if (response.status === 401) {
-                await config.tokens.clear();
-                config.onSessionExpired();
-            }
+            // Refused refresh token, or fresh tokens refused too.
+            if (response.status === 401) await endSession(generation);
         }
 
-        const json = await readJson(response);
-        if (!response.ok) throw toApiError(response.status, json);
-        return (isRecord(json) ? json.data : undefined) as T;
+        if (!response.ok) throw toApiError(response.status, response.json);
+        return (isRecord(response.json) ? response.json.data : undefined) as T;
     }
 
     return { request };

@@ -1,4 +1,6 @@
 import { createApiClient, type Tokens } from "@/lib/api/client";
+import { createSessionTokenStore } from "@/lib/api/session-tokens";
+import type { User } from "@/types/user";
 
 import { createAuthApi } from "../api";
 import { createSessionService } from "../session";
@@ -38,13 +40,23 @@ export function createFakeAuthSession(
 ) {
     const users = new Map(Object.entries(accounts));
     let stored: Tokens | null = null;
-    const tokens = {
+    const tokens = createSessionTokenStore({
         get: async () => stored,
         set: async (value: Tokens) => {
             stored = value;
         },
         clear: async () => {
             stored = null;
+        },
+    });
+    let cachedUser: User | null = null;
+    const userCache = {
+        get: async () => cachedUser,
+        set: async (user: User) => {
+            cachedUser = user;
+        },
+        clear: async () => {
+            cachedUser = null;
         },
     };
 
@@ -90,5 +102,5 @@ export function createFakeAuthSession(
         onSessionExpired: () => {},
         fetch: fakeFetch,
     });
-    return createSessionService(createAuthApi(client), tokens);
+    return createSessionService(createAuthApi(client), tokens, userCache);
 }
