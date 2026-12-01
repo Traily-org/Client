@@ -51,6 +51,7 @@ import {
     routeFrom,
     walkerRailDistance,
 } from "../services/hike-rail";
+import { createRailFocusStore } from "../services/rail-focus";
 import type { MapHike } from "../types";
 
 type LngLat = [number, number];
@@ -257,6 +258,10 @@ export function useHikeCamera({
     // in between, sent when the camera comes to rest.
     const sentRef = useRef<{ at: number; stop: FollowStop } | null>(null);
     const heldStopRef = useRef<FollowStop | null>(null);
+    // Point of the route the camera looks at on the rail, for the map to
+    // mark: published with each camera move, the held one with it.
+    const [railFocus] = useState(createRailFocusStore);
+    const heldFocusRef = useRef<LngLat | null>(null);
 
     // What the rail reads between renders: its moves run outside them.
     const latestRef = useRef({
@@ -453,9 +458,14 @@ export function useHikeCamera({
     /**
      * Sends the camera move of a rail frame to the map: at most every
      * `pace.railSendMs`, and not when it didn't move. A move held
-     * back goes with `flushRailCamera`.
+     * back goes with `flushRailCamera`. `focus` is the point of the route
+     * it looks at, null off the rail: published with the move.
      */
-    function sendRailCamera(center: LngLat, view: FollowView) {
+    function sendRailCamera(
+        center: LngLat,
+        view: FollowView,
+        focus: LngLat | null,
+    ) {
         const latest = latestRef.current;
         const stop: FollowStop = {
             ...getFollowStop(
@@ -483,12 +493,14 @@ export function useHikeCamera({
             }
             if (now - sent.at < latest.pace.railSendMs) {
                 heldStopRef.current = stop;
+                heldFocusRef.current = focus;
                 return;
             }
         }
         heldStopRef.current = null;
         sentRef.current = { at: now, stop };
         latest.controls.follow(stop);
+        railFocus.set(focus);
     }
 
     /** Sends the last move held back: the camera comes to rest there. */
@@ -498,6 +510,7 @@ export function useHikeCamera({
         heldStopRef.current = null;
         sentRef.current = { at: Date.now(), stop: held };
         latestRef.current.controls.follow(held);
+        railFocus.set(heldFocusRef.current);
     }
 
     /**
@@ -554,11 +567,8 @@ export function useHikeCamera({
         };
         railViewRef.current = view;
 
-        const onRoute = offsetSideways(
-            pointOnRoute(rail, distance),
-            view.bearing,
-            offset,
-        );
+        const focus = pointOnRoute(rail, distance);
+        const onRoute = offsetSideways(focus, view.bearing, offset);
         const [gapLng, gapLat] = joinGapRef.current;
         const gap: LngLat = [
             chase(gapLng, 0, elapsed, RAIL_JOIN_MS),
@@ -571,7 +581,7 @@ export function useHikeCamera({
             pitch: view.pitch,
             zoom: zoomRef.current,
         };
-        sendRailCamera(center, frameView);
+        sendRailCamera(center, frameView, focus);
 
         const now = Date.now();
         if (now - lastRailReliefRef.current > RAIL_RELIEF_INTERVAL_MS) {
@@ -606,10 +616,11 @@ export function useHikeCamera({
             chase(previous[1], target[1], elapsed, RAIL_FOLLOW_MS),
         ];
         freeViewRef.current = center;
-        sendRailCamera(center, {
-            ...freeLookRef.current,
-            zoom: zoomRef.current,
-        });
+        sendRailCamera(
+            center,
+            { ...freeLookRef.current, zoom: zoomRef.current },
+            null,
+        );
         return (
             Math.abs(target[0] - center[0]) < 1e-7 &&
             Math.abs(target[1] - center[1]) < 1e-7
@@ -731,13 +742,16 @@ export function useHikeCamera({
         joinGapRef.current = [0, 0];
         sentRef.current = null;
         heldStopRef.current = null;
+        heldFocusRef.current = null;
+        railFocus.set(null);
     }
 
     // Back on the walker (recentered, paused, over): off the rail.
+    const leaveRail = useEffectEvent(() => stopRail());
     useEffect(() => {
-        if (following || !running) stopRail();
+        if (following || !running) leaveRail();
     }, [following, running]);
-    useEffect(() => () => stopRail(), []);
+    useEffect(() => () => leaveRail(), []);
 
     // Back on the rail by hand: where the route is closest to the camera,
     // which glides onto it.
@@ -791,6 +805,8 @@ export function useHikeCamera({
          * camera is dragged off it.
          */
         railEnabled: running && onRail,
+        /** Point of the route the camera looks at on the rail, to mark. */
+        railFocus,
         /** A move starts: by hand, it stops following the walker. */
         handleMoveStart(userInteraction: boolean) {
             if (userInteraction && following) {

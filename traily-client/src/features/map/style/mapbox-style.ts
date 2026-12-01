@@ -1,4 +1,7 @@
-import Mapbox, { type AtmosphereLayerStyle } from "@rnmapbox/maps";
+import Mapbox, {
+    type AtmosphereLayerStyle,
+    type CircleLayerStyle,
+} from "@rnmapbox/maps";
 import { Platform } from "react-native";
 
 import type { MapMode } from "./map-styles";
@@ -118,6 +121,20 @@ const SAVER_PROFILE: MapboxProfile = {
 export function getMapboxProfile(batterySaver: boolean): MapboxProfile {
     return batterySaver ? SAVER_PROFILE : DEFAULT_PROFILE;
 }
+
+/**
+ * Mark of the point the camera looks at on the hike rail: small and faint,
+ * flat on the ground, readable on both base maps.
+ */
+export const RAIL_FOCUS_STYLE: CircleLayerStyle = {
+    circleRadius: 5,
+    circleColor: "#ffffff",
+    circleOpacity: 0.55,
+    circleStrokeColor: "#1e1e2f",
+    circleStrokeWidth: 1,
+    circleStrokeOpacity: 0.3,
+    circlePitchAlignment: "map",
+};
 
 /** Sky and haze on the horizon, which a steep tilt brings on screen. */
 export const MAPBOX_ATMOSPHERE: AtmosphereLayerStyle = {

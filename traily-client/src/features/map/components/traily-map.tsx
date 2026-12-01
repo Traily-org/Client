@@ -16,6 +16,7 @@ import {
     useEffectEvent,
     useRef,
     useState,
+    useSyncExternalStore,
 } from "react";
 import {
     PanResponder,
@@ -44,6 +45,7 @@ import { useHikeCamera } from "../hooks/use-hike-camera";
 import { useMapMode } from "../hooks/use-map-mode";
 import { useMapThreeD } from "../hooks/use-map-three-d";
 import { toHikeGeoJSON } from "../services/hike-geojson";
+import type { RailFocusStore } from "../services/rail-focus";
 import { getTrailId, toTrailsGeoJSON } from "../services/trails-geojson";
 import {
     getHikeLayers,
@@ -59,6 +61,7 @@ import {
     getMapboxStyleURL,
     hasTerrain,
     MAPBOX_TERRAIN_EXAGGERATION,
+    RAIL_FOCUS_STYLE,
 } from "../style/mapbox-style";
 import type { MapTrail, PhotoPin, TrailyMapProps } from "../types";
 
@@ -179,6 +182,31 @@ async function trailAt(
         return null;
     }
     return found?.features.map(getTrailId).find((id) => id !== null) ?? null;
+}
+
+const NO_POINT: GeoJSON.FeatureCollection = {
+    type: "FeatureCollection",
+    features: [],
+};
+
+/**
+ * Faint dot on the route where the camera looks while it rides the hike
+ * rail. Redraws on its own at the camera's pace, not the whole map.
+ */
+function RailFocusMark({ store }: { store: RailFocusStore }) {
+    const point = useSyncExternalStore(store.subscribe, store.get, store.get);
+    const shape: GeoJSON.Feature | GeoJSON.FeatureCollection = point
+        ? {
+              type: "Feature",
+              properties: {},
+              geometry: { type: "Point", coordinates: point },
+          }
+        : NO_POINT;
+    return (
+        <ShapeSource id="hike-rail-focus" shape={shape}>
+            <CircleLayer id="hike-rail-focus" style={RAIL_FOCUS_STYLE} />
+        </ShapeSource>
+    );
 }
 
 /**
@@ -475,6 +503,7 @@ export function TrailyMap({
                         />
                     ))}
                 </ShapeSource>
+                <RailFocusMark store={hikeCamera.railFocus} />
                 {/* As on the trail sheet's map: photo pins along the focused
                     trail, its end above them. */}
                 {pins.map((pin) => (

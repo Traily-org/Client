@@ -90,7 +90,10 @@ async function deleteOldPacks(keep: string) {
         return { name: String(pack.name), savedAt };
     });
     for (const name of getPacksToDelete(saved, keep)) {
-        if (__DEV__) console.log(`[offline map] ${name} deleted (too many)`);
+        if (__DEV__)
+            console.log(
+                `[offline map] ${name} deleted (older version or past the limit)`,
+            );
         await offlineManager.deletePack(name);
     }
 }
