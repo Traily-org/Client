@@ -309,4 +309,18 @@ describe("createApiClient", () => {
             code: "network_error",
         });
     });
+
+    it("ends the session even when the tokens cannot be cleared", async () => {
+        const tokens = memoryTokens({ accessToken: "old", refreshToken: "r1" });
+        tokens.clear = async () => {
+            throw new Error("keychain unavailable");
+        };
+        const { client, onSessionExpired } = setup(tokens, async () =>
+            json(401, { error: { code: "UNAUTHORIZED", message: "no" } }),
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 401,
+        });
+        expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    });
 });

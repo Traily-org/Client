@@ -177,11 +177,13 @@ export function createSessionService(
             try {
                 await restore();
             } catch {
-                // Unexpected storage failure: never leave the app loading,
-                // which would keep an empty screen once the splash hides.
-                if (useSessionStore.getState().status === "loading") {
-                    setAnonymous();
-                }
+                // Unexpected storage failure: handled just below.
+            }
+            // Never leave the app loading, which would keep an empty screen
+            // once the splash hides. Also covers a restore skipped without
+            // error, when the session ended meanwhile.
+            if (useSessionStore.getState().status === "loading") {
+                setAnonymous();
             }
         },
         revalidate() {

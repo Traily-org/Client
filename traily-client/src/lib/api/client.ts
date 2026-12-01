@@ -216,8 +216,14 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
     // started another one, which a late 401 must not clear.
     async function endSession(generation: number) {
         await config.tokens.runIfCurrent(generation, async (tx) => {
-            await tx.clear();
-            await config.onSessionExpired();
+            try {
+                await tx.clear();
+            } catch {
+                // Storage failure: the tokens may stay on the phone, but this
+                // session is over all the same. The caller still gets the 401.
+            } finally {
+                await config.onSessionExpired();
+            }
         });
     }
 

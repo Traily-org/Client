@@ -1,9 +1,9 @@
-import { ApiError, type Tokens } from "@/lib/api/client";
+import { ApiError, createApiClient, type Tokens } from "@/lib/api/client";
 import { createSessionTokenStore } from "@/lib/api/session-tokens";
 import type { UserCache } from "@/lib/secure-storage";
-import { useSessionStore } from "@/store/session";
+import { setAnonymous, useSessionStore } from "@/store/session";
 
-import { mapAuthResponse } from "./api";
+import { createAuthApi, mapAuthResponse } from "./api";
 import { createSessionService } from "./session";
 import type { AuthApi, User } from "./types";
 
@@ -455,6 +455,40 @@ describe("createSessionService", () => {
                 fakeApi(),
                 tokens,
                 memoryUsers().cache,
+            ).hydrate();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+        });
+
+        it("leaves the splash when the API client cannot clear refused tokens", async () => {
+            // Real HTTP client: /users/me and the refresh are both refused,
+            // and clearing the tokens fails.
+            let stored: Tokens | null = { accessToken: "a", refreshToken: "r" };
+            const tokens = createSessionTokenStore({
+                get: async () => stored,
+                set: async (value) => {
+                    stored = value;
+                },
+                clear: async () => {
+                    throw new Error("keychain unavailable");
+                },
+            });
+            const client = createApiClient({
+                baseUrl: "http://api.test/api/v1",
+                timeoutMs: 1000,
+                tokens,
+                onSessionExpired: setAnonymous,
+                fetch: async () =>
+                    new Response(
+                        JSON.stringify({
+                            error: { code: "UNAUTHORIZED", message: "no" },
+                        }),
+                        { status: 401 },
+                    ),
+            });
+            await createSessionService(
+                createAuthApi(client),
+                tokens,
+                brokenUsers,
             ).hydrate();
             expect(useSessionStore.getState().status).toBe("anonymous");
         });
