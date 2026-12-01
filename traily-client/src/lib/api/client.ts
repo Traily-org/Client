@@ -1,5 +1,8 @@
 // HTTP client for the Go API: { data } / { error: { code, message } } envelope,
 // Bearer injection, and a single shared refresh when a request gets a 401.
+// A refresh refused by the server ends the session; a refresh that cannot
+// reach it (timeout, network, 5xx, 429) keeps the tokens and throws a
+// retryable ApiError.
 
 import { ApiError, parseRetryAfter } from "./errors";
 
@@ -37,6 +40,11 @@ export interface RequestOptions {
      */
     headers?: Record<string, string>;
 }
+
+type RefreshOutcome =
+    | { kind: "refreshed" }
+    | { kind: "rejected" }
+    | { kind: "unavailable"; error: ApiError };
 
 interface SendOptions {
     method: string;
@@ -105,7 +113,7 @@ function toApiError(status: number, body: unknown, headers: Headers): ApiError {
 
 export function createApiClient(config: ApiClientConfig): ApiClient {
     const doFetch = config.fetch ?? fetch;
-    let refreshing: Promise<boolean> | null = null;
+    let refreshing: Promise<RefreshOutcome> | null = null;
 
     async function send(
         path: string,
@@ -146,33 +154,48 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         }
     }
 
-    async function refresh(): Promise<boolean> {
+    async function refresh(): Promise<RefreshOutcome> {
         const tokens = await config.tokens.get();
-        if (!tokens) return false;
+        if (!tokens) return { kind: "rejected" };
+        let response: Response;
         try {
-            const response = await send("/auth/refresh", {
+            response = await send("/auth/refresh", {
                 method: "POST",
                 body: { refresh_token: tokens.refreshToken },
                 accessToken: null,
             });
-            if (!response.ok) return false;
-            const body = await readJson(response);
-            const next = readTokens(isRecord(body) ? body.data : undefined);
-            if (!next) return false;
-            await config.tokens.set(next);
-            return true;
-        } catch {
-            // Network failure during refresh: keep the tokens, the caller gets the 401.
-            return false;
+        } catch (err) {
+            // Timeout or network failure: the refresh token may still be good.
+            if (err instanceof ApiError)
+                return { kind: "unavailable", error: err };
+            throw err;
         }
+        const body = await readJson(response);
+        if (response.ok) {
+            const next = readTokens(isRecord(body) ? body.data : undefined);
+            if (!next) return { kind: "rejected" };
+            await config.tokens.set(next);
+            return { kind: "refreshed" };
+        }
+        if (response.status === 429 || response.status >= 500) {
+            return {
+                kind: "unavailable",
+                error: toApiError(response.status, body, response.headers),
+            };
+        }
+        return { kind: "rejected" };
     }
 
     // Concurrent 401s share the same refresh call.
-    function refreshOnce(): Promise<boolean> {
+    function refreshOnce(): Promise<RefreshOutcome> {
         refreshing ??= refresh().finally(() => {
             refreshing = null;
         });
         return refreshing;
+    }
+
+    async function storedAccessToken(): Promise<string | null> {
+        return (await config.tokens.get())?.accessToken ?? null;
     }
 
     async function request<T>(
@@ -186,25 +209,31 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
             timeoutMs,
             headers,
         } = options;
-        const token = auth
-            ? ((await config.tokens.get())?.accessToken ?? null)
-            : null;
+        const sentToken = auth ? await storedAccessToken() : null;
 
         let response = await send(path, {
             method,
             body,
-            accessToken: token,
+            accessToken: sentToken,
             timeoutMs,
             headers,
         });
 
         if (response.status === 401 && auth) {
-            if (await refreshOnce()) {
-                const retryToken = (await config.tokens.get())?.accessToken;
+            const current = await storedAccessToken();
+            // Renewed by another request meanwhile: retry with it rather than
+            // rotating the refresh token once more.
+            const outcome: RefreshOutcome =
+                current !== null && current !== sentToken
+                    ? { kind: "refreshed" }
+                    : await refreshOnce();
+            // Server out of reach: keep the session, the caller may retry.
+            if (outcome.kind === "unavailable") throw outcome.error;
+            if (outcome.kind === "refreshed") {
                 response = await send(path, {
                     method,
                     body,
-                    accessToken: retryToken ?? null,
+                    accessToken: await storedAccessToken(),
                     timeoutMs,
                     headers,
                 });

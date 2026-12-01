@@ -234,6 +234,138 @@ describe("createApiClient", () => {
         });
     });
 
+    describe("when the refresh cannot reach the server", () => {
+        function refreshAnswer(answer: typeof fetch) {
+            return setup(
+                memoryTokens({ accessToken: "old", refreshToken: "r1" }),
+                async (url, init) =>
+                    String(url).endsWith("/auth/refresh")
+                        ? answer(url, init)
+                        : json(401),
+            );
+        }
+
+        const KEPT = { accessToken: "old", refreshToken: "r1" };
+
+        it("keeps the session when the refresh times out", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                (_url, init) =>
+                    new Promise((_resolve, reject) => {
+                        init?.signal?.addEventListener("abort", () =>
+                            reject(new Error("aborted")),
+                        );
+                    }),
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                code: "timeout",
+                retryable: true,
+            });
+            expect(tokens.value).toEqual(KEPT);
+            expect(onSessionExpired).not.toHaveBeenCalled();
+        });
+
+        it("keeps the session when the refresh hits a network error", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                async () => {
+                    throw new TypeError("Network request failed");
+                },
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                code: "network_error",
+                status: 0,
+            });
+            expect(tokens.value).toEqual(KEPT);
+            expect(onSessionExpired).not.toHaveBeenCalled();
+        });
+
+        it("keeps the session when the refresh gets a 503", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                async () =>
+                    json(503, {
+                        error: { code: "INTERNAL_ERROR", message: "down" },
+                    }),
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                status: 503,
+                retryable: true,
+            });
+            expect(tokens.value).toEqual(KEPT);
+            expect(onSessionExpired).not.toHaveBeenCalled();
+        });
+
+        it("keeps the session when the refresh is rate limited", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                async () =>
+                    new Response(
+                        JSON.stringify({
+                            error: {
+                                code: "RATE_LIMITED",
+                                message: "too many requests",
+                            },
+                        }),
+                        { status: 429, headers: { "Retry-After": "30" } },
+                    ),
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                status: 429,
+                retryAfterMs: 30_000,
+            });
+            expect(tokens.value).toEqual(KEPT);
+            expect(onSessionExpired).not.toHaveBeenCalled();
+        });
+
+        it("ends the session when the refresh is refused for a ban", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                async () =>
+                    json(403, {
+                        error: {
+                            code: "ACCOUNT_BANNED",
+                            message: "account permanently banned",
+                        },
+                    }),
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                status: 401,
+            });
+            expect(tokens.value).toBeNull();
+            expect(onSessionExpired).toHaveBeenCalledTimes(1);
+        });
+
+        it("ends the session when the refresh answers an unreadable 200", async () => {
+            const { client, tokens, onSessionExpired } = refreshAnswer(
+                async () => json(200, { data: {} }),
+            );
+            await expect(client.request("/x")).rejects.toMatchObject({
+                status: 401,
+            });
+            expect(tokens.value).toBeNull();
+            expect(onSessionExpired).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("retries without refreshing when another request already renewed the token", async () => {
+        const tokens = memoryTokens({ accessToken: "old", refreshToken: "r1" });
+        const { client, fetchMock, onSessionExpired } = setup(
+            tokens,
+            async (url, init) => {
+                if (String(url).endsWith("/auth/refresh")) {
+                    return json(500);
+                }
+                if (authHeader(init) === "Bearer new") {
+                    return json(200, { data: "b" });
+                }
+                // Another request finished its refresh meanwhile.
+                tokens.value = { accessToken: "new", refreshToken: "r2" };
+                return json(401);
+            },
+        );
+        await expect(client.request("/b")).resolves.toBe("b");
+        const urls = fetchMock.mock.calls.map(([url]) => String(url));
+        expect(urls.some((url) => url.endsWith("/auth/refresh"))).toBe(false);
+        expect(authHeader(fetchMock.mock.calls[1][1])).toBe("Bearer new");
+        expect(onSessionExpired).not.toHaveBeenCalled();
+    });
+
     it("maps network failures to network_error", async () => {
         const { client } = setup(memoryTokens(), async () => {
             throw new TypeError("Network request failed");
