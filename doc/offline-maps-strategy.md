@@ -2,6 +2,7 @@
 
 > Décision du ticket [TRA-134](https://linear.app/traily/issue/TRA-134), rédigée le 01/12/2026. Elle prépare [TRA-130](https://linear.app/traily/issue/TRA-130) (socle offline et synchronisation).
 > Les conditions des fournisseurs ont été relues le 01/12/2026 : les vérifier à nouveau avant toute mise en production, car elles changent.
+> Le « POC » cité plus bas est la branche `poc/mapbox` de Lucas telle qu’elle était le 01/12/2026 au matin. Lucas la termine et ouvre sa PR vers `develop` le même jour : les noms, valeurs et comportements repris ici (sections 1 et 3 à 7) sont à revérifier contre cette PR.
 
 ## 1. Décision
 
@@ -96,7 +97,7 @@ Limites assumées :
 
 ## 8. Dépendances
 
-- **Intégration de Mapbox dans `develop`** : la branche `poc/mapbox` de Lucas doit d'abord passer en PR (rétablir le login coupé par `AUTH_REQUIRED`, tester iOS, validation du coût par l'équipe). Les tickets ci-dessous partent de ce code et ne le réécrivent pas.
+- **Intégration de Mapbox dans `develop`** : la PR de Lucas, qui termine `poc/mapbox` (login rétabli, bugs corrigés), doit être mergée d’abord. L’équipe doit aussi valider le coût, et iOS reste à tester. Les tickets ci-dessous partent de ce code et ne le réécrivent pas.
 - **Compte Mapbox** : moyen de paiement (sinon satellite et relief répondent 429), jeton public restreint à l'app.
 - **TRA-130** : une carte hors ligne ne sert que si les données du sentier sont là aussi. Le socle offline doit persister, pour chaque sentier téléchargé, son tracé, ses points d'intérêt et ce que la fiche affiche. Aujourd'hui, le POC ne garde le tracé qu'en mémoire. Il doit aussi fournir la détection réseau (type de connexion compris) et le bandeau « hors ligne » réutilisés aux sections 4 et 7.
 - **Backend** : aucun rôle dans les cartes hors ligne, puisque les tuiles viennent directement de Mapbox. Il fournit seulement les données des sentiers.
