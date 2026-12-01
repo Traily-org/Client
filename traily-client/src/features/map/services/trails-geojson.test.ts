@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import { getTrailId, toTrailsGeoJSON } from "./trails-geojson";
 
 const SEMNOZ = {

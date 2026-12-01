@@ -1,5 +1,3 @@
-import { describe, expect, it, vi } from "vitest";
-
 import {
     ApiError,
     createApiClient,
@@ -31,8 +29,8 @@ function json(status: number, body?: unknown): Response {
 }
 
 function setup(tokens = memoryTokens(), handler?: typeof fetch) {
-    const fetchMock = vi.fn(handler ?? (async () => json(200, { data: 1 })));
-    const onSessionExpired = vi.fn();
+    const fetchMock = jest.fn(handler ?? (async () => json(200, { data: 1 })));
+    const onSessionExpired = jest.fn();
     const client = createApiClient({
         baseUrl: "https://api.test/api/v1",
         timeoutMs: 50,
@@ -161,7 +159,7 @@ describe("createApiClient", () => {
             status: 401,
         });
         expect(tokens.value).toBeNull();
-        expect(onSessionExpired).toHaveBeenCalledOnce();
+        expect(onSessionExpired).toHaveBeenCalledTimes(1);
     });
 
     it("maps network failures to network_error", async () => {

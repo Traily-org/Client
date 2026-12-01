@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import type { Bounds } from "@/utils/bounds";
 
 import type { TrailRoute } from "../types";
