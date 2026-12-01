@@ -1,0 +1,33 @@
+/**
+ * Offline map of the picked trail:
+ * - `idle`: no trail picked, or no offline maps (web);
+ * - `downloading`: `percentage` done, 0-100;
+ * - `ready`: the map works without network along the trail;
+ * - `failed`: the download stopped (no network, no access to the tiles).
+ */
+export type OfflineMapState =
+    | { status: "idle" }
+    | { status: "downloading"; percentage: number }
+    | { status: "ready" }
+    | { status: "failed" };
+
+export const OFFLINE_MAP_IDLE: OfflineMapState = { status: "idle" };
+
+let state: OfflineMapState = OFFLINE_MAP_IDLE;
+const listeners = new Set<() => void>();
+
+export function getOfflineMapState(): OfflineMapState {
+    return state;
+}
+
+export function setOfflineMapState(next: OfflineMapState) {
+    state = next;
+    listeners.forEach((listener) => listener());
+}
+
+export function subscribeOfflineMapState(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
+}

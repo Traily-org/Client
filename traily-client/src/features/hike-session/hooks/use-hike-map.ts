@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { MapHike } from "@/features/map";
+import { type MapHike, useOfflineTrailMap } from "@/features/map";
 
 import { useHikeSession } from "./use-hike-session";
 import { useOffTrailFeedback } from "./use-off-trail-feedback";
@@ -16,7 +16,8 @@ import type { LngLat } from "../types";
  * the map moves the camera on the route's rail until dragged off it; it
  * then stays free until `rejoinRail` (or `recenter`). Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
- * leaves or rejoins the route, and now and then on a long detour.
+ * leaves or rejoins the route, and now and then on a long detour. Keeps
+ * the map along the picked trail for offline use.
  */
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
@@ -34,6 +35,11 @@ export function useHikeMap(route: LngLat[] | undefined) {
     }
 
     useSimulatedLocation(session.status, route);
+    useOfflineTrailMap(
+        session.trail && route && route.length >= 2
+            ? { id: session.trail.id, route }
+            : null,
+    );
     const tracking = session.tracking;
     useOffTrailFeedback(active ? tracking : null, session.remindersMuted);
 

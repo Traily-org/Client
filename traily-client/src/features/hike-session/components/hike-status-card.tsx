@@ -31,6 +31,7 @@ import {
     ON_GLASS_MUTED,
 } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
+import { type OfflineMapState, useOfflineMapState } from "@/features/map";
 import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
@@ -103,6 +104,7 @@ export function HikeStatusCard() {
     const router = useRouter();
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
+    const offlineMapState = useOfflineMapState();
 
     const trail = session.trail;
     if (!trail) return null;
@@ -123,10 +125,16 @@ export function HikeStatusCard() {
             ? formatDistanceM(session.tracking.distanceToRouteM)
             : null;
     const trailDirection = getTrailDirection(session.tracking);
+    const offlineMap = OFFLINE_MAP_TEXT[offlineMapState.status];
+    const offlinePercent =
+        offlineMapState.status === "downloading"
+            ? `${Math.floor(offlineMapState.percentage)} %`
+            : null;
 
     const summary =
         `Randonnée ${status.label.toLowerCase()}, ${time}, ${distance}` +
-        (offTrail ? `, hors tracé à ${offTrail}` : "");
+        (offTrail ? `, hors tracé à ${offTrail}` : "") +
+        (offlineMap ? `, ${offlineMap.label(offlinePercent)}` : "");
 
     // Expanded, the card is a plain glass pane rather than one big button:
     // its header collapses it and the actions are buttons of their own.
@@ -220,6 +228,19 @@ export function HikeStatusCard() {
                             Parcours : {formatDistanceKm(trail.distanceKm)} ·{" "}
                             {trail.elevationGainM} m D+
                         </Text>
+                        {offlineMap && (
+                            <View style={styles.offlineRow}>
+                                <Icon
+                                    ios={offlineMap.ios}
+                                    material={offlineMap.material}
+                                    size={13}
+                                    color={offlineMap.color}
+                                />
+                                <Text style={styles.note}>
+                                    {offlineMap.label(offlinePercent)}
+                                </Text>
+                            </View>
+                        )}
 
                         {session.status !== "idle" &&
                             (confirmingEnd ? (
@@ -326,6 +347,20 @@ export function HikeStatusCard() {
                                 </Text>
                                 <Text style={styles.separator}>·</Text>
                                 <Text style={styles.distance}>{distance}</Text>
+                                {offlinePercent && (
+                                    <>
+                                        <Text style={styles.separator}>·</Text>
+                                        <Icon
+                                            ios="arrow.down.circle"
+                                            material="download"
+                                            size={14}
+                                            color={ON_GLASS_MUTED}
+                                        />
+                                        <Text style={styles.download}>
+                                            {offlinePercent}
+                                        </Text>
+                                    </>
+                                )}
                             </Animated.View>
                         </GlassButton>
                     </View>
@@ -341,6 +376,38 @@ export function HikeStatusCard() {
         </>
     );
 }
+
+/** How the card tells where the trail's offline map is at, if anywhere. */
+const OFFLINE_MAP_TEXT: Record<
+    OfflineMapState["status"],
+    {
+        /** Given the percentage done while downloading. */
+        label: (percent: string | null) => string;
+        color: string;
+        ios: SFSymbol;
+        material: AndroidSymbol;
+    } | null
+> = {
+    idle: null,
+    downloading: {
+        label: (percent) => `Carte hors ligne : ${percent ?? "0 %"}`,
+        color: ON_GLASS_MUTED,
+        ios: "arrow.down.circle",
+        material: "download",
+    },
+    ready: {
+        label: () => "Carte disponible hors ligne",
+        color: mapOverlayColors.success,
+        ios: "checkmark.circle.fill",
+        material: "offline_pin",
+    },
+    failed: {
+        label: () => "Carte hors ligne indisponible",
+        color: WARNING,
+        ios: "exclamationmark.circle",
+        material: "error",
+    },
+};
 
 /** "au nord-est": where the way back to the route heads, if known. */
 function getTrailDirection(tracking: HikeTracking): string | null {
@@ -589,6 +656,13 @@ const styles = StyleSheet.create({
     },
     progress: { height: 4, borderRadius: 2 },
     note: { fontSize: 11, color: ON_GLASS_MUTED },
+    offlineRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    download: {
+        fontSize: 13,
+        fontWeight: "600",
+        color: ON_GLASS_MUTED,
+        fontVariant: ["tabular-nums"],
+    },
     action: {
         alignItems: "center",
         justifyContent: "center",
