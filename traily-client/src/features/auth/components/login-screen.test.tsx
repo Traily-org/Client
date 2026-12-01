@@ -19,22 +19,20 @@ jest.mock("expo-router", () => {
     };
 });
 
-// The real session service, on the in-memory API the app uses until the
-// backend ships /auth/*, with tokens kept in memory instead of SecureStore.
+// The real session service, auth API and HTTP client, on a fake server
+// that answers /auth/* like the backend.
 jest.mock("../instance", () => {
-    const { createSessionService } = jest.requireActual("../session");
-    const { createMockAuthApi } = jest.requireActual("../mock");
-    let stored: unknown = null;
-    const tokens = {
-        get: async () => stored,
-        set: async (value: unknown) => {
-            stored = value;
-        },
-        clear: async () => {
-            stored = null;
-        },
+    const { createFakeAuthSession } = jest.requireActual(
+        "../testing/fake-auth-server",
+    );
+    return {
+        session: createFakeAuthSession({
+            "camille@example.com": {
+                password: "correct-horse",
+                name: "Camille",
+            },
+        }),
     };
-    return { session: createSessionService(createMockAuthApi(), tokens) };
 });
 
 function fill(label: string, value: string) {

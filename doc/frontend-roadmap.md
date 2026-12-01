@@ -66,7 +66,7 @@ src/
 
 - `src/lib/api/` : client `fetch` (base `EXPO_PUBLIC_API_URL`, timeout), décodage de l'enveloppe `{ data } | { error: { code, message } }` en erreurs typées, injection du Bearer, refresh sur 401 avec mise en file des requêtes concurrentes, aucun token dans les logs.
 - DTO et mappers DTO → domaine, testés à 100 % comme le demande le Quality Plan.
-- **Mode mock** derrière la même interface de service (ex. `EXPO_PUBLIC_API_MOCK=true`), pour développer sans backend.
+- ~~**Mode mock** derrière la même interface de service (ex. `EXPO_PUBLIC_API_MOCK=true`), pour développer sans backend.~~ Retiré par TRA-151 : l'auth et les photos appellent toujours l'API. Seules les traces restent fictives (`trails-service`) en attendant la recherche de traces (TRA-82).
 - Dès que le backend publie un OpenAPI (Story 8.1), générer les types au lieu de les écrire à la main.
 
 ### 1.5 Session et état
