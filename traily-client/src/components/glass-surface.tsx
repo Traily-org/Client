@@ -17,10 +17,24 @@ import { useResolvedColorScheme } from "@/hooks/use-theme-colors";
 // Real Liquid Glass needs iOS 26+. Elsewhere it's faked with frosted glass:
 // translucent fill, bright rim, soft drop shadow, plus a backdrop blur on
 // web. Android (and older iOS) get no blur, which can't see through the
-// native map surface: a slightly more opaque fill instead, through which
-// the map still shows, the content staying readable on it.
+// native map surface: the map only shows faintly through the fill.
 const NATIVE_GLASS = Platform.OS === "ios" && isLiquidGlassAvailable();
 const IS_WEB = Platform.OS === "web";
+
+/**
+ * Opacity of the frosted fill and of the secondary ink on it. Chosen so the
+ * content stays readable (WCAG AA, 4.5:1) whatever the map shows under the
+ * glass, from a white road to a dark forest: glass-surface.test.tsx checks it.
+ */
+export const GLASS_OPACITY = {
+    /**
+     * Frosted fill. The same on web: the blur evens out the map but doesn't
+     * lighten a dark one.
+     */
+    fill: 0.9,
+    /** Secondary text and icons. */
+    inkMuted: 0.7,
+} as const;
 
 interface GlassLook {
     /** Frosted pane, where there is no Liquid Glass. */
@@ -44,7 +58,7 @@ function glassLook(scheme: ColorScheme): GlassLook {
     const edge = light ? colors.surface : colors.foreground;
     return {
         fallback: {
-            backgroundColor: withAlpha(colors.surface, IS_WEB ? 0.6 : 0.75),
+            backgroundColor: withAlpha(colors.surface, GLASS_OPACITY.fill),
             borderWidth: 1,
             borderColor: withAlpha(edge, light ? 0.85 : 0.14),
             boxShadow: `0px 4px 18px ${withAlpha(colors.shadow, light ? 0.16 : 0.4)}, inset 0px 1px 0px ${withAlpha(edge, light ? 0.9 : 0.12)}`,
@@ -52,7 +66,7 @@ function glassLook(scheme: ColorScheme): GlassLook {
         tintedRim: withAlpha(edge, light ? 0.45 : 0.22),
         pressedHighlight: withAlpha(edge, light ? 0.35 : 0.12),
         ink: colors.foreground,
-        inkMuted: withAlpha(colors.foreground, 0.5),
+        inkMuted: withAlpha(colors.foreground, GLASS_OPACITY.inkMuted),
     };
 }
 

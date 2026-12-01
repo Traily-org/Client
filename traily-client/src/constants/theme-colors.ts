@@ -164,6 +164,38 @@ export function withAlpha(hex: string, alpha: number): string {
     return `rgba(${hexToRgbChannels(hex).replaceAll(" ", ", ")}, ${alpha})`;
 }
 
+/**
+ * Opaque color seen when `top` is laid at `alpha` over `bottom`, e.g. a
+ * translucent pane over the map.
+ */
+export function blend(top: string, alpha: number, bottom: string): string {
+    const channels = (hex: string) =>
+        hexToRgbChannels(hex).split(" ").map(Number);
+    const below = channels(bottom);
+    return `#${channels(top)
+        .map((channel, i) =>
+            Math.round(alpha * channel + (1 - alpha) * below[i])
+                .toString(16)
+                .padStart(2, "0"),
+        )
+        .join("")}`;
+}
+
+/** WCAG contrast ratio between two #rrggbb colors (1 to 21). */
+export function contrastRatio(a: string, b: string): number {
+    const luminance = (hex: string) => {
+        const [r, g, bl] = hexToRgbChannels(hex)
+            .split(" ")
+            .map((channel) => {
+                const c = Number(channel) / 255;
+                return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+            });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+}
+
 /** "#1e1e2f" → "30 30 47". */
 export function hexToRgbChannels(hex: string): string {
     const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);

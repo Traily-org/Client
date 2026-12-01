@@ -1,5 +1,7 @@
 import tailwindConfig from "../../tailwind.config.js";
 import {
+    blend,
+    contrastRatio as contrast,
     cssVariableName,
     hexToRgbChannels,
     type ThemeColorRole,
@@ -17,6 +19,13 @@ describe("hexToRgbChannels", () => {
     it("rejects anything but #rrggbb", () => {
         expect(() => hexToRgbChannels("#fff")).toThrow();
         expect(() => hexToRgbChannels("red")).toThrow();
+    });
+});
+
+describe("blend", () => {
+    it("flattens a translucent color over another", () => {
+        expect(blend("#000000", 0.5, "#ffffff")).toBe("#808080");
+        expect(blend("#1e1e2f", 1, "#ffffff")).toBe("#1e1e2f");
     });
 });
 
@@ -62,21 +71,6 @@ describe("tailwind.config.js", () => {
         }
     });
 });
-
-/** WCAG contrast ratio between two #rrggbb colors (1 to 21). */
-function contrast(a: string, b: string): number {
-    const luminance = (hex: string) => {
-        const [r, g, b] = hexToRgbChannels(hex)
-            .split(" ")
-            .map((channel) => {
-                const c = Number(channel) / 255;
-                return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-            });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-    return (light + 0.05) / (dark + 0.05);
-}
 
 describe("contrast", () => {
     it("keeps the main text readable in both schemes (WCAG AA, 4.5:1)", () => {
