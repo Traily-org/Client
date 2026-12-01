@@ -1,10 +1,18 @@
 import { Image } from "expo-image";
-import { useState, useSyncExternalStore } from "react";
-import { Modal, Pressable, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, {
+    FadeIn,
+    FadeOut,
+    SlideInDown,
+    SlideOutDown,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Icon } from "@/components/icon";
 import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { withAlpha } from "@/constants/theme-colors";
+import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { MAP_MODE_OPTIONS } from "../hooks/use-map-mode";
@@ -21,6 +29,10 @@ import {
     requestTrailMap,
     subscribeOfflineOffer,
 } from "../services/offline-offer";
+import {
+    OFFLINE_MAP_SIZES,
+    OFFLINE_RELIEF_SIZE,
+} from "../services/offline-trail-plan";
 import type { MapMode } from "../style/map-styles";
 
 /** Look of each base map, captured from Mapbox around Annecy. */
@@ -29,19 +41,22 @@ const PREVIEWS: Record<MapMode, number> = {
     satellite: require("../assets/offline-map-satellite.jpg"),
 };
 
-/** How heavy each base map is offline, to choose. */
-const WEIGHTS: Record<MapMode, string> = {
-    topo: "Plus léger",
-    satellite: "Plus lourd (jusqu’à 150 Mo)",
-};
+const SHEET_ENTER_MS = 260;
+const SHEET_EXIT_MS = 200;
 
-const SETTINGS_HINT = "modifiable dans Paramètres > Carte";
+function labelOf(mode: MapMode): string {
+    return (
+        MAP_MODE_OPTIONS.find((option) => option.value === mode)?.label ?? mode
+    );
+}
 
 /**
  * Offers to download the picked trail's map for the hike without network,
- * over the map. The first time, the walker picks the base map, previewed,
- * which is kept for the next ones and changes in the settings. "Plus tard"
- * leaves a button in the hike card to download it then.
+ * in a sheet at the bottom of the screen, laid over it (not a `Modal`,
+ * whose Android window stops short of the screen's bottom edge). The first time, the walker picks
+ * the base map, previewed with its rough size; the choice is kept for the
+ * next ones and changes in the settings. "Plus tard" leaves a button in
+ * the hike card to download it then.
  */
 export function OfflineMapOffer() {
     const offer = useSyncExternalStore(
@@ -55,8 +70,8 @@ export function OfflineMapOffer() {
     const insets = useSafeAreaInsets();
     const colors = useThemeColors();
 
-    // The last offer stays on screen while the modal fades out, as it was
-    // opened: with the choice of base map if none was made yet.
+    // The offer as it was opened: with the choice of base map if none was
+    // made yet.
     const [shown, setShown] = useState<OfflineOfferTrail | null>(offer);
     const [askType, setAskType] = useState(savedType === null);
     const [choice, setChoice] = useState<MapMode | null>(savedType);
@@ -66,6 +81,19 @@ export function OfflineMapOffer() {
         setChoice(savedType);
     }
 
+    // Android's back button: later.
+    useEffect(() => {
+        if (!offer) return;
+        const subscription = BackHandler.addEventListener(
+            "hardwareBackPress",
+            () => {
+                closeOfflineOffer();
+                return true;
+            },
+        );
+        return () => subscription.remove();
+    }, [offer]);
+
     const type = askType ? choice : savedType;
     function download() {
         if (!shown || !type) return;
@@ -74,148 +102,374 @@ export function OfflineMapOffer() {
         closeOfflineOffer();
     }
 
-    const typeLabel =
-        MAP_MODE_OPTIONS.find((option) => option.value === savedType)?.label ??
-        "";
-    const networkNote =
-        network === "wifi"
-            ? "Téléchargement en Wi-Fi seulement."
-            : "Téléchargement en Wi-Fi ou en données mobiles.";
+    const muted = colors["foreground-muted"];
+    const details = [
+        terrain ? `Relief 3D : + ${OFFLINE_RELIEF_SIZE}` : null,
+        network === "wifi" ? "Wi-Fi seulement" : "Wi-Fi ou données mobiles",
+    ]
+        .filter((part) => part !== null)
+        .join(" · ");
 
     return (
-        <Modal
-            visible={offer !== null}
-            transparent
-            animationType="fade"
-            statusBarTranslucent
-            onRequestClose={closeOfflineOffer}
-        >
-            <View
-                className="flex-1 justify-end"
-                style={{ backgroundColor: withAlpha(colors.shadow, 0.4) }}
-            >
-                {/* A tap beside the card: later. */}
-                <Pressable
-                    onPress={closeOfflineOffer}
-                    accessible={false}
-                    importantForAccessibility="no"
-                    className="absolute inset-0"
-                />
-                <View
-                    accessibilityViewIsModal
-                    className="gap-4 rounded-t-3xl bg-surface px-5 pt-5"
-                    style={{ paddingBottom: insets.bottom + 16 }}
-                >
-                    <View className="gap-1">
-                        <Text
-                            accessibilityRole="header"
-                            className="text-lg font-semibold text-foreground"
-                        >
-                            Carte hors ligne
-                        </Text>
-                        <Text className="text-sm text-foreground">
-                            Télécharger la carte de « {shown?.name} » pour
-                            suivre la rando sans réseau ?
-                        </Text>
-                    </View>
-
-                    {askType ? (
-                        <View className="gap-2">
-                            <Text className="text-sm text-foreground-muted">
-                                Choisis le fond à télécharger :
-                            </Text>
-                            <View
-                                accessibilityRole="radiogroup"
-                                accessibilityLabel="Fond de carte hors ligne"
-                                className="flex-row gap-3"
-                            >
-                                {MAP_MODE_OPTIONS.map((option) => (
-                                    <TypeOption
-                                        key={option.value}
-                                        mode={option.value}
-                                        label={option.label}
-                                        selected={choice === option.value}
-                                        onSelect={setChoice}
-                                    />
-                                ))}
-                            </View>
-                            <Text className="text-[10px] text-foreground-muted">
-                                © Mapbox © OpenStreetMap © Maxar
-                            </Text>
-                            <Text className="text-xs text-foreground-muted">
-                                Ce choix sera mémorisé : tu pourras le changer
-                                dans Paramètres &gt; Carte.
-                            </Text>
-                        </View>
-                    ) : (
-                        <Text className="text-xs text-foreground-muted">
-                            Fond {typeLabel}
-                            {terrain ? " avec relief 3D" : ""} · {SETTINGS_HINT}
-                        </Text>
-                    )}
-                    <Text className="text-xs text-foreground-muted">
-                        {networkNote}
-                    </Text>
-
-                    <View className="flex-row gap-3">
+        // Always there, the sheet and its veil slide and fade out.
+        <View style={styles.root}>
+            {offer && (
+                <>
+                    {/* A tap beside the sheet: later. */}
+                    <Animated.View
+                        entering={FadeIn.duration(SHEET_ENTER_MS)}
+                        exiting={FadeOut.duration(SHEET_EXIT_MS)}
+                        style={[
+                            StyleSheet.absoluteFill,
+                            { backgroundColor: withAlpha(colors.shadow, 0.45) },
+                        ]}
+                    >
                         <Pressable
                             onPress={closeOfflineOffer}
-                            accessibilityRole="button"
-                            className="flex-1 items-center justify-center rounded-xl bg-chip"
-                            style={{ minHeight: MIN_TOUCH_TARGET }}
+                            accessible={false}
+                            importantForAccessibility="no"
+                            style={StyleSheet.absoluteFill}
+                        />
+                    </Animated.View>
+                    <Animated.View
+                        entering={SlideInDown.duration(SHEET_ENTER_MS)}
+                        exiting={SlideOutDown.duration(SHEET_EXIT_MS)}
+                        accessibilityViewIsModal
+                        style={[
+                            styles.sheet,
+                            {
+                                backgroundColor: colors.surface,
+                                paddingBottom: insets.bottom + 16,
+                            },
+                        ]}
+                    >
+                        <View
+                            style={[
+                                styles.handle,
+                                { backgroundColor: colors.separator },
+                            ]}
+                        />
+
+                        <View style={styles.header}>
+                            <View
+                                style={[
+                                    styles.headerIcon,
+                                    {
+                                        backgroundColor: withAlpha(
+                                            colors.accent,
+                                            0.14,
+                                        ),
+                                    },
+                                ]}
+                            >
+                                <Icon
+                                    ios="arrow.down.circle.fill"
+                                    material="download"
+                                    size={22}
+                                    color={colors.accent}
+                                />
+                            </View>
+                            <View style={styles.headerText}>
+                                <Text
+                                    accessibilityRole="header"
+                                    style={[
+                                        styles.title,
+                                        { color: colors.foreground },
+                                    ]}
+                                >
+                                    Carte hors ligne
+                                </Text>
+                                <Text
+                                    numberOfLines={1}
+                                    style={[styles.subtitle, { color: muted }]}
+                                >
+                                    {shown?.name}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <Text
+                            style={[styles.body, { color: colors.foreground }]}
                         >
-                            <Text className="font-semibold text-foreground">
-                                Plus tard
-                            </Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={download}
-                            disabled={!type}
-                            accessibilityRole="button"
-                            accessibilityState={{ disabled: !type }}
-                            className={`flex-1 items-center justify-center rounded-xl bg-accent ${type ? "" : "opacity-40"}`}
-                            style={{ minHeight: MIN_TOUCH_TARGET }}
-                        >
-                            <Text className="font-semibold text-on-accent">
-                                Télécharger
-                            </Text>
-                        </Pressable>
-                    </View>
-                </View>
-            </View>
-        </Modal>
+                            Garde la carte de ce sentier pour suivre la rando
+                            sans réseau.
+                        </Text>
+
+                        {askType ? (
+                            <View style={styles.choice}>
+                                <View
+                                    accessibilityRole="radiogroup"
+                                    accessibilityLabel="Fond de carte à télécharger"
+                                    style={styles.options}
+                                >
+                                    {MAP_MODE_OPTIONS.map((option) => (
+                                        <TypeOption
+                                            key={option.value}
+                                            mode={option.value}
+                                            selected={choice === option.value}
+                                            onSelect={setChoice}
+                                        />
+                                    ))}
+                                </View>
+                                <Text
+                                    style={[styles.credits, { color: muted }]}
+                                >
+                                    Aperçus © Mapbox © OpenStreetMap © Maxar
+                                </Text>
+                                <Text style={[styles.note, { color: muted }]}>
+                                    Ton choix sera mémorisé, modifiable dans
+                                    Paramètres &gt; Cartes hors ligne.
+                                </Text>
+                            </View>
+                        ) : (
+                            savedType && (
+                                <View
+                                    style={[
+                                        styles.summary,
+                                        {
+                                            backgroundColor:
+                                                colors["surface-muted"],
+                                        },
+                                    ]}
+                                >
+                                    <Image
+                                        source={PREVIEWS[savedType]}
+                                        contentFit="cover"
+                                        style={styles.thumbnail}
+                                        accessible={false}
+                                    />
+                                    <View style={styles.headerText}>
+                                        <Text
+                                            style={[
+                                                styles.optionLabel,
+                                                { color: colors.foreground },
+                                            ]}
+                                        >
+                                            {labelOf(savedType)}{" "}
+                                            <Text style={{ color: muted }}>
+                                                {OFFLINE_MAP_SIZES[savedType]}
+                                            </Text>
+                                        </Text>
+                                        <Text
+                                            style={[
+                                                styles.note,
+                                                { color: muted },
+                                            ]}
+                                        >
+                                            Modifiable dans Paramètres &gt;
+                                            Cartes hors ligne
+                                        </Text>
+                                    </View>
+                                </View>
+                            )
+                        )}
+
+                        <Text style={[styles.note, { color: muted }]}>
+                            {details}
+                        </Text>
+
+                        <View style={styles.buttons}>
+                            <SheetButton
+                                label="Plus tard"
+                                onPress={closeOfflineOffer}
+                                background={colors.chip}
+                                pressedBackground={colors["surface-pressed"]}
+                                color={colors.foreground}
+                            />
+                            <SheetButton
+                                label="Télécharger"
+                                onPress={download}
+                                disabled={!type}
+                                background={colors.accent}
+                                pressedBackground={withAlpha(
+                                    colors.accent,
+                                    0.8,
+                                )}
+                                color={colors["on-accent"]}
+                            />
+                        </View>
+                    </Animated.View>
+                </>
+            )}
+        </View>
     );
 }
 
 interface TypeOptionProps {
     mode: MapMode;
-    label: string;
     selected: boolean;
     onSelect: (mode: MapMode) => void;
 }
 
-/** A base map to download, with its preview and how heavy it is. */
-function TypeOption({ mode, label, selected, onSelect }: TypeOptionProps) {
+/** A base map to download: its preview, name and rough size. */
+function TypeOption({ mode, selected, onSelect }: TypeOptionProps) {
+    const colors = useThemeColors();
+    const label = labelOf(mode);
     return (
         <Pressable
             onPress={() => onSelect(mode)}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
-            accessibilityLabel={`${label}, ${WEIGHTS[mode]}`}
-            className={`flex-1 overflow-hidden rounded-2xl border-2 ${selected ? "border-accent" : "border-separator"}`}
+            accessibilityLabel={`${label}, ${OFFLINE_MAP_SIZES[mode]}`}
+            style={[
+                styles.option,
+                {
+                    borderColor: selected ? colors.accent : colors.separator,
+                    backgroundColor: colors.surface,
+                },
+            ]}
         >
             <Image
                 source={PREVIEWS[mode]}
                 contentFit="cover"
-                style={{ width: "100%", aspectRatio: 3 / 2 }}
+                style={styles.preview}
                 accessible={false}
             />
-            <View className="gap-0.5 bg-surface px-3 py-2">
-                <Text className="font-semibold text-foreground">{label}</Text>
-                <Text className="text-xs text-foreground-muted">
-                    {WEIGHTS[mode]}
+            {selected && (
+                <View
+                    style={[styles.check, { backgroundColor: colors.accent }]}
+                >
+                    <Icon
+                        ios="checkmark"
+                        material="check"
+                        size={14}
+                        color={colors["on-accent"]}
+                    />
+                </View>
+            )}
+            <View style={styles.optionText}>
+                <Text
+                    style={[styles.optionLabel, { color: colors.foreground }]}
+                >
+                    {label}
+                </Text>
+                <Text
+                    style={[
+                        styles.optionSize,
+                        { color: colors["foreground-muted"] },
+                    ]}
+                >
+                    {OFFLINE_MAP_SIZES[mode]}
                 </Text>
             </View>
         </Pressable>
     );
 }
+
+interface SheetButtonProps {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+    background: string;
+    pressedBackground: string;
+    color: string;
+}
+
+function SheetButton({
+    label,
+    onPress,
+    disabled = false,
+    background,
+    pressedBackground,
+    color,
+}: SheetButtonProps) {
+    const { pressed, pressHandlers } = usePressed();
+    return (
+        <Pressable
+            onPress={onPress}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityState={{ disabled }}
+            {...pressHandlers}
+            style={[
+                styles.button,
+                {
+                    backgroundColor: pressed ? pressedBackground : background,
+                    opacity: disabled ? 0.4 : 1,
+                },
+            ]}
+        >
+            <Text style={[styles.buttonLabel, { color }]}>{label}</Text>
+        </Pressable>
+    );
+}
+
+const styles = StyleSheet.create({
+    root: {
+        position: "absolute",
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        justifyContent: "flex-end",
+        // Lets the map through while no offer shows.
+        pointerEvents: "box-none",
+    },
+    sheet: {
+        gap: 14,
+        paddingHorizontal: 20,
+        paddingTop: 8,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+    },
+    handle: {
+        alignSelf: "center",
+        width: 36,
+        height: 5,
+        borderRadius: 3,
+        marginBottom: 4,
+    },
+    header: { flexDirection: "row", alignItems: "center", gap: 12 },
+    headerIcon: {
+        width: 44,
+        height: 44,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    headerText: { flex: 1, gap: 2 },
+    title: { fontSize: 18, fontWeight: "700" },
+    subtitle: { fontSize: 14 },
+    body: { fontSize: 15, lineHeight: 21 },
+    choice: { gap: 8 },
+    options: { flexDirection: "row", gap: 12 },
+    option: {
+        flex: 1,
+        borderWidth: 2,
+        borderRadius: 16,
+        overflow: "hidden",
+    },
+    preview: { width: "100%", aspectRatio: 4 / 3 },
+    check: {
+        position: "absolute",
+        top: 8,
+        right: 8,
+        width: 24,
+        height: 24,
+        borderRadius: 12,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    optionText: { paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
+    optionLabel: { fontSize: 15, fontWeight: "600" },
+    optionSize: { fontSize: 13 },
+    credits: { fontSize: 10 },
+    note: { fontSize: 12, lineHeight: 17 },
+    summary: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        padding: 10,
+        borderRadius: 14,
+    },
+    thumbnail: { width: 64, height: 48, borderRadius: 8 },
+    buttons: { flexDirection: "row", gap: 12, marginTop: 4 },
+    button: {
+        flex: 1,
+        minHeight: MIN_TOUCH_TARGET + 4,
+        borderRadius: 14,
+        alignItems: "center",
+        justifyContent: "center",
+    },
+    buttonLabel: { fontSize: 16, fontWeight: "600" },
+});
