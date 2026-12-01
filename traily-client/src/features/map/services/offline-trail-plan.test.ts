@@ -103,12 +103,12 @@ describe("offline trail plan", () => {
             { name: "trail-v4-old-topo", trailId: "old", savedAt: 10 * day },
             // Saved long ago, but shown as saved lately.
             { name: "trail-v4-used-topo", trailId: "used", savedAt: 10 * day },
-            { name: "trail-v4-new-topo", trailId: "new", savedAt: 90 * day },
+            { name: "trail-v4-new-topo", trailId: "new", savedAt: 97 * day },
         ];
         expect(
             getPacksToDelete(packs, [], now, { used: now - 2 * day }),
         ).toEqual(["trail-v4-old-topo"]);
-        expect(OFFLINE_MAP_EXPIRY_MS).toBe(30 * day);
+        expect(OFFLINE_MAP_EXPIRY_MS).toBe(7 * day);
     });
 
     it("tells the room taken in megabytes, then gigabytes", () => {

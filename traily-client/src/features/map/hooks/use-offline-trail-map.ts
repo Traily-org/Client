@@ -48,7 +48,7 @@ export function useOfflineTrailMap(trail: OfflineTrail | null) {
         getOfflineMapsVersion,
     );
 
-    // Maps unused for a month go, once per launch.
+    // Maps unused for a week go, once per launch.
     useEffect(() => cleanUpOfflineMaps(), []);
 
     const allowed = useOfflineNetwork();

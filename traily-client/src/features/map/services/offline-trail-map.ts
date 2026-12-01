@@ -147,7 +147,7 @@ async function getSavedPacks(): Promise<SavedPack[]> {
 }
 
 /**
- * Deletes the packs of older versions, those unused for a month, and the
+ * Deletes the packs of older versions, those unused for a week, and the
  * least recently used past the limit, `keep` aside.
  */
 async function deleteOldPacks(keep: string[]) {
@@ -162,7 +162,7 @@ async function deleteOldPacks(keep: string[]) {
 let cleanedUp = false;
 
 /**
- * Deletes the trail maps unused for a month, once per launch, before the
+ * Deletes the trail maps unused for a week, once per launch, before the
  * walker picks a trail.
  */
 export function cleanUpOfflineMaps() {

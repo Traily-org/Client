@@ -211,11 +211,6 @@ export function OfflineMapOffer() {
                                         />
                                     ))}
                                 </View>
-                                <Text
-                                    style={[styles.credits, { color: muted }]}
-                                >
-                                    Aperçus © Mapbox © OpenStreetMap © Maxar
-                                </Text>
                                 <Text style={[styles.note, { color: muted }]}>
                                     Ton choix sera mémorisé, modifiable dans
                                     Paramètres &gt; Cartes hors ligne.
@@ -453,7 +448,6 @@ const styles = StyleSheet.create({
     optionText: { paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
     optionLabel: { fontSize: 15, fontWeight: "600" },
     optionSize: { fontSize: 13 },
-    credits: { fontSize: 10 },
     note: { fontSize: 12, lineHeight: 17 },
     summary: {
         flexDirection: "row",

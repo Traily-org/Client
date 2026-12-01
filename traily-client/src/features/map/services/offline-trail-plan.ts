@@ -42,7 +42,7 @@ export const MAX_OFFLINE_PACKS = 8;
  * A trail's offline map unused for this long is deleted, in ms: kept for a
  * coming hike, not forever.
  */
-export const OFFLINE_MAP_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+export const OFFLINE_MAP_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 const PACK_PREFIX = "trail-";
 /**
