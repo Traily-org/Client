@@ -24,15 +24,15 @@ Ce choix suppose que l'équipe valide le passage à Mapbox (voir 8 et le ticket 
 | Point | Ce que disent les sources | Source |
 | --- | --- | --- |
 | Facturation | SDK mobile facturé au nombre d'utilisateurs actifs par mois (MAU). Gratuit jusqu'à 25 000 MAU, puis 4 $ les 1 000 MAU jusqu'à 125 000. | [mapbox.com/pricing](https://www.mapbox.com/pricing) |
-| Téléchargements hors ligne | Inclus dans la facturation MAU : un téléchargement ne coûte rien de plus qu'un utilisateur actif. (D'anciennes pages des SDK legacy disaient l'inverse : elles ne concernent pas le SDK v10/v11 qu'utilise `@rnmapbox/maps` 10.) | [Mobile offline](https://docs.mapbox.com/help/dive-deeper/mobile-offline/) |
+| Téléchargements hors ligne | Inclus dans la facturation MAU : un téléchargement ne coûte rien de plus qu'un utilisateur actif. (D'anciennes pages des SDK legacy disaient l'inverse : elles ne concernent pas le SDK v11, le seul que prend en charge `@rnmapbox/maps` 10.3, en version 11.33.0 par défaut.) | [Mobile offline](https://docs.mapbox.com/help/dive-deeper/mobile-offline/) |
 | Limite de volume | 750 « tile packs » uniques au plus sur l'appareil. Au-delà, le SDK refuse de charger une nouvelle région. | [Offline concepts](https://docs.mapbox.com/android/maps/guides/offline/concepts/) |
 | Découpage en packs | Le SDK télécharge des packs et non des tuiles isolées : zooms 6 à 10 (341 tuiles, sous une tuile du zoom 6), 11 à 14 (85 tuiles), 15 à 16 (320 tuiles). Une région aux zooms 10 à 16 récupère donc aussi les zooms 6 à 9. | idem |
-| Stockage | Aucune limite de taille par défaut. Un plafond se règle par l'option `disk-quota` du TileStore, exposée par `TileStore.shared().setOption(...)` dans `@rnmapbox/maps`. Avec un plafond, l'éviction commence à 50 % (SDK ≥ 11.2) en supprimant d'abord les packs qui expirent le plus tôt. Mapbox estime un pack à « des dizaines ou centaines de Mo ». | idem ; source `@rnmapbox/maps` v10.3.19 (`TileStore.ts`) |
+| Stockage | Aucune limite de taille par défaut. Un plafond se règle par l'option `disk-quota` du TileStore, exposée par `TileStore.shared().setOption(...)` dans `@rnmapbox/maps`. Avec un plafond, l'éviction commence dès 50 % de celui-ci (SDK ≥ 11.2, donc notre cas) en supprimant d'abord les packs qui expirent le plus tôt, et au-delà du plafond le TileStore refuse tout nouveau pack. Mapbox estime un pack à « des dizaines ou centaines de Mo ». | idem ; source `@rnmapbox/maps` v10.3.19 (`TileStore.ts`) |
 | Mise à jour | Les cartes hors ligne ne se mettent pas à jour seules. Il faut recharger la région avec `acceptExpired: false`. | [Manage offline data](https://docs.mapbox.com/android/maps/guides/offline/manage-offline-data/) |
 | Redistribution | Les données hors ligne ne peuvent être ni préchargées dans l'app, ni intégrées au bundle, ni redistribuées : chaque appareil télécharge les siennes. | [Offline concepts](https://docs.mapbox.com/android/maps/guides/offline/concepts/), section Limits |
 | Fin de licence | Si le compte est fermé ou suspendu, tout contenu téléchargé doit être détruit. Les CGU ne fixent aucune durée de conservation ni règle de préchargement propre au hors ligne. Les Product Terms (PDF du 20/10/2026) n'ont pas été lues : à faire lors de la validation du compte. | [mapbox.com/legal/tos](https://www.mapbox.com/legal/tos) |
 | Attribution | Logo Mapbox et attribution toujours visibles, affichés par la carte elle-même, en ligne comme hors ligne. L'écran Crédits les liste. | `CLAUDE.md` de `poc/mapbox` |
-| Satellite et relief | Sans moyen de paiement sur le compte Mapbox, ces tuiles répondent 429 : le téléchargement du fond Satellite ou de la 3D échoue. | constaté par Lucas, `CLAUDE.md` de `poc/mapbox` |
+| Satellite et tuiles d'altitude | Sans moyen de paiement sur le compte Mapbox, l'imagerie satellite et les tuiles d'altitude (3D) répondent 429 : leur téléchargement échoue. Si `outdoors-v12` (fond Relief) tire lui aussi les tuiles d'altitude pour son ombrage, le fond garanti échouerait aussi : à vérifier dans TRA-149. | constaté par Lucas, `CLAUDE.md` de `poc/mapbox` |
 
 Ce que fait réellement `offlineManager.createPack` dans `@rnmapbox/maps` 10.3.19 (lu dans le code natif Android et iOS) :
 
@@ -58,19 +58,19 @@ Estimation par sentier, avec la marge et les zooms du POC. Le script jetable com
 Ce qu'on en tire :
 
 - la limite de 750 packs est loin : un sentier en prend 3 à 19, et les packs des zooms 6 à 10 sont partagés entre sentiers voisins ;
-- le **satellite** est le vrai poste de coût : un seul long sentier peut approcher les 500 Mo prévus pour toute l'app (HARDWARE_REQUIREMENTS.md). Les six régions satellite du POC peuvent dépasser le giga. D'où un fond garanti léger et un plafond de stockage (section 5).
+- le **satellite** est le vrai poste de coût : un seul long sentier peut approcher les 500 Mo prévus pour toute l'app (HARDWARE_REQUIREMENTS.md). Les six régions satellite du POC peuvent dépasser le giga, et même six régions Relief d'une boucle de 20 km font environ 420 Mo. D'où un fond garanti léger et un budget en taille plutôt qu'en nombre de régions (section 5).
 
 ## 4. Déclenchement
 
 1. **Téléchargement anticipé** depuis la fiche rando, par un bouton « Disponible hors ligne » : on prépare sa rando chez soi, en Wi-Fi. *Absent du POC*, qui ne télécharge qu'au moment où l'on choisit le sentier pour la rando, souvent déjà sur le parking sans réseau.
-2. **Téléchargement automatique** quand la rando démarre, comme dans le POC, s'il reste du réseau. Une région déjà complète n'est que vérifiée.
-3. **Réseau** : le fond Relief se télécharge aussi en données mobiles (de 30 à 180 Mo). Satellite et 3D attendent le Wi-Fi, sauf accord explicite du randonneur. `createPack` ne sait pas restreindre le réseau : l'app vérifie le type de connexion avant de lancer le téléchargement, avec la détection réseau de TRA-130 (`expo-network`).
+2. **Téléchargement automatique** dès que le sentier est choisi pour la rando, comme dans le POC, s'il reste du réseau. Une région déjà complète n'est que vérifiée.
+3. **Réseau** : le fond Relief se télécharge aussi en données mobiles (de 30 à 180 Mo). Satellite et 3D attendent le Wi-Fi, sauf accord explicite du randonneur. `createPack` ne sait pas restreindre le réseau : l'app vérifie le type de connexion avant de lancer le téléchargement, avec la détection réseau de TRA-130 (`expo-network`). Conséquence à assumer : le POC affiche par défaut Satellite avec la 3D, donc un randonneur qui ne passe jamais par le Wi-Fi n'aura hors ligne que le fond Relief à plat. Le fond affiché par défaut ne change pas ; la bascule de la section 7 couvre ce cas. L'économie de batterie du POC (`SAVER_PROFILE`), qui impose déjà Relief à plat, est cohérente avec ce fond garanti.
 4. Lâcher le sentier met le téléchargement en pause (comportement du POC, conservé) : ce qui est déjà téléchargé reste disponible.
 
 ## 5. Stockage
 
-- **Budget cartes** : 300 Mo par défaut, posé comme plafond (`disk-quota`) du TileStore au démarrage. Le reste des 500 Mo va à SQLite et aux photos en attente. *Valeur choisie par défaut, à ajuster une fois les mesures faites sur appareil.*
-- **Nombre de régions** : six au plus (`MAX_OFFLINE_PACKS`, comme dans le POC). L'éviction se fait sur la **dernière utilisation** et non sur la date du premier téléchargement (`savedAt` dans le POC) : une rando refaite chaque semaine ne doit pas être supprimée en premier. La région du sentier en cours n'est jamais supprimée.
+- **Budget cartes** : 300 Mo par défaut, **géré par l'app** et non par le plafond `disk-quota` du TileStore. Ce plafond est écarté : dès 50 % il supprime lui-même des packs, potentiellement ceux d'un sentier téléchargé ou en cours, et au-delà il bloque tout téléchargement. Le reste des 500 Mo recommandés va à SQLite et aux photos en attente. *Valeur choisie par défaut, à ajuster une fois les mesures faites sur appareil (TRA-149).*
+- **Éviction en taille** : avant un téléchargement, l'app additionne la taille des régions (`completedResourceSize` de chaque région) et supprime les moins récemment **utilisées** jusqu'à faire tenir la nouvelle dans le budget. Le POC supprime au contraire selon la date du premier téléchargement (`savedAt`), et garde six régions quelle que soit leur taille. Six reste un maximum, mais en Satellite, deux ou trois régions de taille moyenne remplissent déjà le budget. La région du sentier en cours n'est jamais supprimée. Une région qui ne tient pas seule dans le budget (long sentier en Satellite) est proposée en Relief seulement.
 - **Écran de gestion** dans Paramètres > Carte : liste des cartes hors ligne (sentier, fond, taille, date), suppression une à une ou en bloc, espace utilisé sur le budget.
 
 ## 6. Mise à jour
@@ -110,7 +110,7 @@ Tous assignés à Yohann, liés à TRA-134.
 | --- | --- | --- |
 | [TRA-145](https://linear.app/traily/issue/TRA-145) Valider le passage à Mapbox et configurer le compte | décision d'équipe, Product Terms, moyen de paiement, jeton restreint, PR du POC avec Lucas | — |
 | [TRA-146](https://linear.app/traily/issue/TRA-146) Télécharger la carte d'un sentier avant de partir | bouton sur la fiche, fond Relief garanti, Satellite et 3D en Wi-Fi, bascule sur Relief sans réseau (sections 3, 4, 7) | TRA-145, TRA-130 (détection réseau) |
-| [TRA-147](https://linear.app/traily/issue/TRA-147) Gérer le stockage des cartes hors ligne | plafond de 300 Mo, éviction sur la dernière utilisation, écran Paramètres (section 5) | TRA-145 |
+| [TRA-147](https://linear.app/traily/issue/TRA-147) Gérer le stockage des cartes hors ligne | budget de 300 Mo géré par l'app, éviction en taille sur la dernière utilisation, écran Paramètres (section 5) | TRA-145 |
 | [TRA-148](https://linear.app/traily/issue/TRA-148) Rafraîchir et nettoyer les cartes hors ligne anciennes | rafraîchissement après 30 jours en Wi-Fi, nettoyage après 90 jours (section 6) | TRA-145 |
 | [TRA-149](https://linear.app/traily/issue/TRA-149) Tester les cartes hors ligne en coupure réelle sur Android et iOS | scénarios de coupure, tailles mesurées qui remplacent les estimations (sections 3 et 5) | TRA-145 |
 
