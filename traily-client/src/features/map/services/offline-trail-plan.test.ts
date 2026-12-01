@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
     describePackCounts,
+    formatStorage,
     getOfflineBounds,
     getOfflinePacks,
     getOverallPercentage,
@@ -9,10 +10,12 @@ import {
     MAX_OFFLINE_PACKS,
     OFFLINE_ELEVATION_MAX_ZOOM,
     OFFLINE_MARGIN_M,
+    OFFLINE_MAP_EXPIRY_MS,
     OFFLINE_MAX_ZOOMS,
 } from "./offline-trail-plan";
 
 const METERS_PER_DEGREE = 111_320;
+const NOW = 10_000;
 
 describe("offline trail plan", () => {
     it("plans the base map shown, without relief in 2D", () => {
@@ -69,15 +72,17 @@ describe("offline trail plan", () => {
         }));
         packs.push({ name: "someone-else", savedAt: -1 });
         // The oldest one, asked for again, stays: the next oldest goes.
-        expect(getPacksToDelete(packs, ["trail-v4-0-topo"])).toEqual([
+        expect(getPacksToDelete(packs, ["trail-v4-0-topo"], NOW, {})).toEqual([
             "trail-v4-1-topo",
         ]);
         // Two asked for: room for one less of the others.
         expect(
-            getPacksToDelete(packs, [
-                `trail-v4-${MAX_OFFLINE_PACKS}-topo`,
-                "trail-v4-new-relief",
-            ]),
+            getPacksToDelete(
+                packs,
+                [`trail-v4-${MAX_OFFLINE_PACKS}-topo`, "trail-v4-new-relief"],
+                NOW,
+                {},
+            ),
         ).toEqual(["trail-v4-1-topo", "trail-v4-0-topo"]);
     });
 
@@ -86,9 +91,29 @@ describe("offline trail plan", () => {
             { name: "trail-v3-42-satellite", savedAt: 5 },
             { name: "trail-v4-42-satellite", savedAt: 6 },
         ];
-        expect(getPacksToDelete(packs, ["trail-v4-42-satellite"])).toEqual([
-            "trail-v3-42-satellite",
-        ]);
+        expect(
+            getPacksToDelete(packs, ["trail-v4-42-satellite"], NOW, {}),
+        ).toEqual(["trail-v3-42-satellite"]);
+    });
+
+    it("deletes the trail maps unused for too long", () => {
+        const day = 24 * 60 * 60 * 1000;
+        const now = 100 * day;
+        const packs = [
+            { name: "trail-v4-old-topo", trailId: "old", savedAt: 10 * day },
+            // Saved long ago, but shown as saved lately.
+            { name: "trail-v4-used-topo", trailId: "used", savedAt: 10 * day },
+            { name: "trail-v4-new-topo", trailId: "new", savedAt: 90 * day },
+        ];
+        expect(
+            getPacksToDelete(packs, [], now, { used: now - 2 * day }),
+        ).toEqual(["trail-v4-old-topo"]);
+        expect(OFFLINE_MAP_EXPIRY_MS).toBe(30 * day);
+    });
+
+    it("tells the room taken in megabytes, then gigabytes", () => {
+        expect(formatStorage(241_300_000)).toBe("241 Mo");
+        expect(formatStorage(1_240_000_000)).toBe("1,2 Go");
     });
 
     it("adds up the packs downloaded in turn", () => {

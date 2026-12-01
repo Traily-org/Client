@@ -9,6 +9,8 @@ export interface OfflineOfferTrail {
 let offer: OfflineOfferTrail | null = null;
 const offered = new Set<string>();
 const requested = new Set<string>();
+// Bumped when the saved maps change behind the downloads (deleted).
+let mapsVersion = 0;
 const listeners = new Set<() => void>();
 
 function notify() {
@@ -52,4 +54,20 @@ export function requestTrailMap(trailId: string) {
 
 export function isTrailMapRequested(trailId: string): boolean {
     return requested.has(trailId);
+}
+
+/** Changes whenever the saved maps change behind the downloads. */
+export function getOfflineMapsVersion(): number {
+    return mapsVersion;
+}
+
+/**
+ * The saved maps changed (deleted): the picked trail's is looked for
+ * again, and offered anew.
+ */
+export function notifyOfflineMapsChanged() {
+    mapsVersion++;
+    requested.clear();
+    offered.clear();
+    notify();
 }

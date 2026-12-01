@@ -6,12 +6,14 @@ import { useOfflineMapState } from "./use-offline-map-state";
 import { useOfflineMapType } from "./use-offline-map-type";
 import { useOfflineNetwork } from "./use-offline-network";
 import {
+    getOfflineMapsVersion,
     isTrailMapRequested,
     openOfflineOffer,
     subscribeOfflineOffer,
     wasOfflineOffered,
 } from "../services/offline-offer";
 import {
+    cleanUpOfflineMaps,
     downloadTrailMap,
     stopTrailMapDownload,
 } from "../services/offline-trail-map";
@@ -40,6 +42,14 @@ export function useOfflineTrailMap(trail: OfflineTrail | null) {
         subscribeOfflineOffer,
         () => trailId !== null && isTrailMapRequested(trailId),
     );
+    // Deleted from the settings: looked for again.
+    const mapsVersion = useSyncExternalStore(
+        subscribeOfflineOffer,
+        getOfflineMapsVersion,
+    );
+
+    // Maps unused for a month go, once per launch.
+    useEffect(() => cleanUpOfflineMaps(), []);
 
     const allowed = useOfflineNetwork();
     const network = useNetworkState();
@@ -67,7 +77,16 @@ export function useOfflineTrailMap(trail: OfflineTrail | null) {
         if (!trailId) return;
         start(trailId);
         return () => stopTrailMapDownload();
-    }, [trailId, mode, terrain, canDownload, connected, allowed, asked]);
+    }, [
+        trailId,
+        mode,
+        terrain,
+        canDownload,
+        connected,
+        allowed,
+        asked,
+        mapsVersion,
+    ]);
 
     // Not on the device: offered once per trail and session.
     const status = useOfflineMapState().status;

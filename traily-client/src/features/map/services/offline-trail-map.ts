@@ -1,19 +1,24 @@
 import { offlineManager } from "@rnmapbox/maps";
+import { Directory, Paths } from "expo-file-system";
 
 import {
     type OfflineMapNetwork,
     setOfflineMapState,
 } from "./offline-map-state";
+import { notifyOfflineMapsChanged } from "./offline-offer";
 import {
     describePackCounts,
     getOfflineBounds,
     getOfflinePacks,
     getOverallPercentage,
     getPacksToDelete,
+    isTrailPack,
     type OfflinePackPlan,
     type OfflineTrailMap,
     type PackCounts,
+    type SavedPack,
 } from "./offline-trail-plan";
+import { getTrailMapUsage, markTrailMapUsed } from "./offline-usage";
 import {
     ensureMapboxToken,
     getMapboxStyleURL,
@@ -122,23 +127,110 @@ function downloadPack(
 }
 
 /** Deletes the packs of older versions, and the oldest past the limit. */
-async function deleteOldPacks(keep: string[]) {
+/** The packs on the device, with the metadata the trail maps saved. */
+async function getSavedPacks(): Promise<SavedPack[]> {
     const packs = await offlineManager.getPacks();
-    const saved = packs.map((pack) => {
+    return packs.map((pack) => {
         const metadata: unknown = pack.metadata;
-        const savedAt =
-            typeof metadata === "object" &&
-            metadata !== null &&
-            "savedAt" in metadata &&
-            typeof metadata.savedAt === "number"
-                ? metadata.savedAt
-                : 0;
-        return { name: String(pack.name), savedAt };
+        const field = (key: string): unknown =>
+            typeof metadata === "object" && metadata !== null && key in metadata
+                ? (metadata as Record<string, unknown>)[key]
+                : undefined;
+        const savedAt = field("savedAt");
+        const trailId = field("trailId");
+        return {
+            name: String(pack.name),
+            trailId: typeof trailId === "string" ? trailId : undefined,
+            savedAt: typeof savedAt === "number" ? savedAt : 0,
+        };
     });
-    for (const name of getPacksToDelete(saved, keep)) {
+}
+
+/**
+ * Deletes the packs of older versions, those unused for a month, and the
+ * least recently used past the limit, `keep` aside.
+ */
+async function deleteOldPacks(keep: string[]) {
+    const saved = await getSavedPacks();
+    const names = getPacksToDelete(saved, keep, Date.now(), getTrailMapUsage());
+    for (const name of names) {
         if (__DEV__) console.log(`[offline map] ${name} deleted`);
         await offlineManager.deletePack(name);
     }
+}
+
+let cleanedUp = false;
+
+/**
+ * Deletes the trail maps unused for a month, once per launch, before the
+ * walker picks a trail.
+ */
+export function cleanUpOfflineMaps() {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    deleteOldPacks([]).catch((error: unknown) => {
+        if (__DEV__) console.log(`[offline map] clean-up: ${String(error)}`);
+    });
+}
+
+/**
+ * Deletes every trail map on the device (from the settings): the picked
+ * trail's is offered again.
+ */
+export async function deleteAllTrailMaps() {
+    stopTrailMapDownload();
+    const saved = await getSavedPacks();
+    for (const { name } of saved.filter((pack) => isTrailPack(pack.name))) {
+        if (__DEV__) console.log(`[offline map] ${name} deleted`);
+        await offlineManager.deletePack(name);
+    }
+    notifyOfflineMapsChanged();
+}
+
+/** Room the trail maps take on the device, and how many trails they hold. */
+export interface OfflineStorage {
+    /** Null when the maps' folder couldn't be measured. */
+    bytes: number | null;
+    trails: number;
+}
+
+/**
+ * Folders where Mapbox may keep its offline tiles: under the app's files
+ * on Android, in Application Support on iOS.
+ */
+function tileStoreFolders(): Directory[] {
+    return [
+        new Directory(Paths.document, ".mapbox", "tile_store"),
+        new Directory(
+            Paths.document,
+            "..",
+            "Library",
+            "Application Support",
+            ".mapbox",
+            "tile_store",
+        ),
+    ];
+}
+
+export async function getOfflineStorage(): Promise<OfflineStorage> {
+    const saved = await getSavedPacks();
+    const trails = new Set(
+        saved
+            .filter((pack) => isTrailPack(pack.name))
+            .map((pack) => pack.trailId ?? pack.name),
+    );
+    let bytes: number | null = null;
+    for (const folder of tileStoreFolders()) {
+        try {
+            if (folder.exists) {
+                bytes = folder.size;
+                break;
+            }
+        } catch {
+            // Not readable from the app: try the next one.
+        }
+    }
+    return { bytes, trails: trails.size };
 }
 
 /**
@@ -204,6 +296,7 @@ async function savePacks(
         if (!done || job !== currentJob) return;
     }
     setOfflineMapState({ status: "ready" });
+    markTrailMapUsed(trailId);
     await deleteOldPacks(plans.map(({ name }) => name));
 }
 

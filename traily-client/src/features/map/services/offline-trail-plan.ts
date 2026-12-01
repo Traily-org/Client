@@ -38,6 +38,11 @@ export const OFFLINE_MARGIN_M = 500;
  * their relief and one or two base maps each. Older ones are deleted.
  */
 export const MAX_OFFLINE_PACKS = 8;
+/**
+ * A trail's offline map unused for this long is deleted, in ms: kept for a
+ * coming hike, not forever.
+ */
+export const OFFLINE_MAP_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
 
 const PACK_PREFIX = "trail-";
 /**
@@ -121,28 +126,56 @@ export function getOfflineBounds(route: LngLat[]): [LngLat, LngLat] {
     ];
 }
 
-/** An offline map on the device: its name and when it was first saved. */
+/** An offline pack on the device: its name, trail and first save. */
 export interface SavedPack {
     name: string;
+    /** Unknown for a pack saved without it. */
+    trailId?: string;
     savedAt: number;
 }
 
+/** Whether a pack belongs to the trail maps (not to another use). */
+export function isTrailPack(name: string): boolean {
+    return name.startsWith(PACK_PREFIX);
+}
+
 /**
- * Trail packs to delete: those of an older version, and past
- * `MAX_OFFLINE_PACKS`, the oldest ones; `keep` (the ones just asked for)
- * always stay. Packs not made by the trails are left alone.
+ * Trail packs to delete: those of an older version, those unused for
+ * `OFFLINE_MAP_EXPIRY_MS` at `now`, and past `MAX_OFFLINE_PACKS`, the
+ * least recently used. A trail was last used when its map last showed as
+ * saved (`lastUsedAt`, by trail), or failing that, when first saved.
+ * `keep` (the ones just asked for) always stay. Packs not made by the
+ * trails are left alone.
  */
-export function getPacksToDelete(packs: SavedPack[], keep: string[]): string[] {
+export function getPacksToDelete(
+    packs: SavedPack[],
+    keep: string[],
+    now: number,
+    lastUsedAt: Record<string, number>,
+): string[] {
     const current = `${PACK_PREFIX}${PACK_VERSION}-`;
+    const usedAt = (pack: SavedPack) =>
+        Math.max(
+            pack.savedAt,
+            (pack.trailId !== undefined && lastUsedAt[pack.trailId]) || 0,
+        );
     const trailPacks = packs.filter(
-        ({ name }) => name.startsWith(PACK_PREFIX) && !keep.includes(name),
+        ({ name }) => isTrailPack(name) && !keep.includes(name),
     );
     const outdated = trailPacks.filter(({ name }) => !name.startsWith(current));
+    const expired = trailPacks.filter(
+        (pack) =>
+            pack.name.startsWith(current) &&
+            now - usedAt(pack) >= OFFLINE_MAP_EXPIRY_MS,
+    );
     const others = trailPacks
-        .filter(({ name }) => name.startsWith(current))
-        .sort((a, b) => b.savedAt - a.savedAt);
+        .filter(
+            (pack) => pack.name.startsWith(current) && !expired.includes(pack),
+        )
+        .sort((a, b) => usedAt(b) - usedAt(a));
     return [
         ...outdated.map(({ name }) => name),
+        ...expired.map(({ name }) => name),
         ...others
             .slice(Math.max(0, MAX_OFFLINE_PACKS - keep.length))
             .map(({ name }) => name),
@@ -196,4 +229,22 @@ export function getOverallPercentage(
     percentage: number,
 ): number {
     return (index * 100 + percentage) / count;
+}
+
+/**
+ * Rough size of a trail's offline map, measured around Annecy: a trail
+ * near one already saved costs much less, its tiles being shared.
+ */
+export const OFFLINE_MAP_SIZES: Record<MapMode, string> = {
+    topo: "≈ 50 Mo",
+    satellite: "≈ 100 à 150 Mo",
+};
+/** What the 3D relief adds. */
+export const OFFLINE_RELIEF_SIZE = "≈ 30 Mo";
+
+/** "241 Mo", "1,2 Go": room taken on the device. */
+export function formatStorage(bytes: number): string {
+    const megabytes = bytes / 1_000_000;
+    if (megabytes < 1000) return `${Math.round(megabytes)} Mo`;
+    return `${(megabytes / 1000).toFixed(1).replace(".", ",")} Go`;
 }

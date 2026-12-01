@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { ScrollView } from "react-native";
+import { Alert, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -16,7 +16,10 @@ import {
     useSimulationScenario,
 } from "@/features/hike-session";
 import {
+    formatStorage,
     MAP_MODE_OPTIONS,
+    OFFLINE_MAP_EXPIRY_MS,
+    type OfflineStorage,
     OFFLINE_NETWORK_OPTIONS,
     setMapMode,
     setMapThreeD,
@@ -26,6 +29,7 @@ import {
     useMapThreeD,
     useOfflineMapType,
     useOfflineNetwork,
+    useOfflineStorage,
 } from "@/features/map";
 import {
     setBatterySaverPreference,
@@ -68,6 +72,35 @@ const THEME_OPTIONS = [
     { value: "dark", label: "Sombre" },
 ] as const satisfies readonly ListChoiceOption<string>[];
 
+const OFFLINE_EXPIRY_DAYS = Math.round(
+    OFFLINE_MAP_EXPIRY_MS / (24 * 60 * 60 * 1000),
+);
+
+/** "241 Mo · 2 sentiers", "Aucune carte", or "…" while measuring. */
+function describeStorage(storage: OfflineStorage | null): string {
+    if (!storage) return "…";
+    if (storage.trails === 0) return "Aucune carte";
+    const trails = `${storage.trails} sentier${storage.trails > 1 ? "s" : ""}`;
+    return storage.bytes === null
+        ? trails
+        : `${formatStorage(storage.bytes)} · ${trails}`;
+}
+
+function confirmDeleteOfflineMaps(deleteAll: () => Promise<void>) {
+    Alert.alert(
+        "Supprimer les cartes hors ligne ?",
+        "Elles seront retirées du téléphone. Tu pourras les télécharger à nouveau.",
+        [
+            { text: "Annuler", style: "cancel" },
+            {
+                text: "Supprimer",
+                style: "destructive",
+                onPress: () => void deleteAll(),
+            },
+        ],
+    );
+}
+
 const BATTERY_SAVER_OPTIONS = [
     { value: "auto", label: "Auto" },
     { value: "on", label: "Activée" },
@@ -81,6 +114,7 @@ export function SettingsScreen() {
     const mapThreeD = useMapThreeD();
     const offlineNetwork = useOfflineNetwork();
     const offlineMapType = useOfflineMapType();
+    const offlineStorage = useOfflineStorage();
     const batterySaver = useBatterySaverPreference();
     // On now (chosen, or the phone's power saver): relief map, in 2D.
     const savingBattery = useBatterySaver();
@@ -181,25 +215,6 @@ export function SettingsScreen() {
                         value={batterySaver}
                         onChange={setBatterySaverPreference}
                     />
-                    <ListChoiceRow
-                        label="Cartes hors ligne"
-                        description="Fond téléchargé quand tu gardes la carte d’un sentier pour la rando sans réseau. Relief : plus léger. Satellite : jusqu’à 150 Mo."
-                        icon={{
-                            ios: "arrow.down.circle",
-                            material: "download",
-                        }}
-                        options={MAP_MODE_OPTIONS}
-                        value={offlineMapType ?? undefined}
-                        onChange={setOfflineMapType}
-                    />
-                    <ListChoiceRow
-                        label="Téléchargement hors ligne"
-                        description="Réseau utilisé pour télécharger la carte d’un sentier."
-                        icon={{ ios: "wifi", material: "wifi" }}
-                        options={OFFLINE_NETWORK_OPTIONS}
-                        value={offlineNetwork}
-                        onChange={setOfflineNetwork}
-                    />
                     {/* Bonus feature 11.2 (TRA-75). */}
                     <ListSwitchRow
                         label="Afficher le compagnon"
@@ -208,6 +223,50 @@ export function SettingsScreen() {
                         value={false}
                     />
                 </ListSection>
+
+                {/* The web keeps no maps offline. */}
+                {Platform.OS !== "web" && (
+                    <ListSection title="Cartes hors ligne">
+                        <ListChoiceRow
+                            label="Fond téléchargé"
+                            description="Pour suivre une rando sans réseau. Relief ≈ 50 Mo, Satellite ≈ 100 à 150 Mo par sentier."
+                            icon={{
+                                ios: "arrow.down.circle",
+                                material: "download",
+                            }}
+                            options={MAP_MODE_OPTIONS}
+                            value={offlineMapType ?? undefined}
+                            onChange={setOfflineMapType}
+                        />
+                        <ListChoiceRow
+                            label="Réseau"
+                            description="Pour télécharger la carte d’un sentier."
+                            icon={{ ios: "wifi", material: "wifi" }}
+                            options={OFFLINE_NETWORK_OPTIONS}
+                            value={offlineNetwork}
+                            onChange={setOfflineNetwork}
+                        />
+                        <ListRow
+                            label="Espace utilisé"
+                            description={`Les cartes inutilisées depuis ${OFFLINE_EXPIRY_DAYS} jours sont supprimées.`}
+                            icon={{ ios: "internaldrive", material: "storage" }}
+                            value={describeStorage(offlineStorage.storage)}
+                        />
+                        <ListRow
+                            label="Supprimer les cartes hors ligne"
+                            tone="danger"
+                            disabled={
+                                !offlineStorage.storage ||
+                                offlineStorage.storage.trails === 0
+                            }
+                            onPress={() =>
+                                confirmDeleteOfflineMaps(
+                                    offlineStorage.deleteAll,
+                                )
+                            }
+                        />
+                    </ListSection>
+                )}
 
                 {/* Development builds only. TODO(gps): keep for the web and
                     the simulators once the GPS (TRA-76) feeds the hike. */}

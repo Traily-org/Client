@@ -9,6 +9,8 @@ export { TrailyMap } from "./components/traily-map";
 export { MAP_MODE_OPTIONS, setMapMode, useMapMode } from "./hooks/use-map-mode";
 export { setMapThreeD, useMapThreeD } from "./hooks/use-map-three-d";
 export { useOfflineMapState } from "./hooks/use-offline-map-state";
+export { useOfflineStorage } from "./hooks/use-offline-storage";
+export type { OfflineStorage } from "./services/offline-trail-map";
 export {
     setOfflineMapType,
     useOfflineMapType,
@@ -24,6 +26,10 @@ export {
 } from "./hooks/use-offline-trail-map";
 export type { OfflineMapState } from "./services/offline-map-state";
 export { openOfflineOffer } from "./services/offline-offer";
+export {
+    formatStorage,
+    OFFLINE_MAP_EXPIRY_MS,
+} from "./services/offline-trail-plan";
 export { getAllAttributions } from "./style/map-attributions";
 export { getMapStyle, type MapMode } from "./style/map-styles";
 export type {
