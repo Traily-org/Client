@@ -9,11 +9,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/glass-button";
-import {
-    GlassSurface,
-    ON_GLASS,
-    ON_GLASS_MUTED,
-} from "@/components/glass-surface";
+import { GlassSurface, useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import { ENTER_DURATION } from "@/constants/motion";
 
@@ -64,6 +60,7 @@ export function HikeMapButton({
     onPress,
 }: HikeMapButtonProps) {
     const insets = useSafeAreaInsets();
+    const { ink, inkMuted } = useGlassColors();
     // Counts the long presses: each one shows the tip for its full time.
     const [tipShownAt, setTipShownAt] = useState(0);
     const [tipVisible, setTipVisible] = useState(false);
@@ -103,10 +100,10 @@ export function HikeMapButton({
                     <GlassSurface
                         style={[StyleSheet.absoluteFill, styles.tipShape]}
                     />
-                    <Text style={[styles.tipLabel, { color: ON_GLASS }]}>
+                    <Text style={[styles.tipLabel, { color: ink }]}>
                         {label}
                     </Text>
-                    <Text style={[styles.tipHint, { color: ON_GLASS_MUTED }]}>
+                    <Text style={[styles.tipHint, { color: inkMuted }]}>
                         {hint}
                     </Text>
                 </Animated.View>
@@ -124,12 +121,7 @@ export function HikeMapButton({
                     }}
                     style={styles.button}
                 >
-                    <Icon
-                        ios={ios}
-                        material={material}
-                        size={22}
-                        color={ON_GLASS}
-                    />
+                    <Icon ios={ios} material={material} size={22} color={ink} />
                 </GlassButton>
             </View>
         </Animated.View>

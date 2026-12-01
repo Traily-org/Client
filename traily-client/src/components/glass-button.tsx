@@ -14,9 +14,8 @@ import Animated, {
     withTiming,
 } from "react-native-reanimated";
 
-import { GlassSurface } from "./glass-surface";
+import { GlassSurface, useGlassColors } from "./glass-surface";
 import { PRESS_IN, PRESS_OUT } from "@/constants/motion";
-import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
 
 export interface CornerRadii {
     topLeft?: number;
@@ -74,6 +73,7 @@ export function GlassButton({
 }: GlassButtonProps) {
     const pressed = useSharedValue(0);
     const radii = radiusStyle(radius);
+    const { pressedHighlight } = useGlassColors();
 
     const pressStyle = useAnimatedStyle(() => ({
         transform: [{ scale: 1 - (1 - pressedScale) * pressed.get() }],
@@ -113,7 +113,13 @@ export function GlassButton({
                     tint={tint}
                 />
                 <View style={[StyleSheet.absoluteFill, radii, styles.clip]}>
-                    <Animated.View style={[styles.highlight, highlightStyle]} />
+                    <Animated.View
+                        style={[
+                            styles.highlight,
+                            { backgroundColor: pressedHighlight },
+                            highlightStyle,
+                        ]}
+                    />
                 </View>
                 {children}
             </Animated.View>
@@ -123,8 +129,5 @@ export function GlassButton({
 
 const styles = StyleSheet.create({
     clip: { overflow: "hidden", pointerEvents: "none" },
-    highlight: {
-        ...StyleSheet.absoluteFill,
-        backgroundColor: withAlpha(mapOverlayColors.surface, 0.35),
-    },
+    highlight: StyleSheet.absoluteFill,
 });

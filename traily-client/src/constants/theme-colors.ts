@@ -127,8 +127,9 @@ export const themeColors: Record<ColorScheme, ThemeColors> = {
 };
 
 /**
- * Colors of what sits on the map (glass controls, markers, current hike card):
- * always the light scheme, since the map underneath stays light.
+ * Colors of what is drawn on the map (markers, trail lines, legal notices):
+ * always the light scheme, since the map underneath stays light. The glass
+ * controls laid over it follow the theme instead (GlassSurface).
  */
 export const mapOverlayColors: ThemeColors = themeColors.light;
 
