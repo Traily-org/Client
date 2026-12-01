@@ -1,7 +1,11 @@
 import { ApiError } from "@/lib/api/client";
 import type { SessionTokenStore } from "@/lib/api/session-tokens";
 import type { UserCache } from "@/lib/secure-storage";
-import { setAnonymous, setAuthenticated } from "@/store/session";
+import {
+    setAnonymous,
+    setAuthenticated,
+    useSessionStore,
+} from "@/store/session";
 
 import type {
     AuthApi,
@@ -32,11 +36,22 @@ function isSessionRefused(err: unknown): boolean {
     );
 }
 
+// The kept user only helps offline: a storage failure on it must never block
+// signing in or out, nor leave the app on the splash.
+function bestEffort(cache: UserCache): UserCache {
+    return {
+        get: () => cache.get().catch(() => null),
+        set: (user) => cache.set(user).catch(() => {}),
+        clear: () => cache.clear().catch(() => {}),
+    };
+}
+
 export function createSessionService(
     api: AuthApi,
     tokens: SessionTokenStore,
-    users: UserCache,
+    userCache: UserCache,
 ): SessionService {
+    const users = bestEffort(userCache);
     // Tokens kept but not confirmed by the server (offline at startup).
     let unchecked = false;
     let checking: Promise<void> | null = null;
@@ -53,9 +68,12 @@ export function createSessionService(
 
     async function signOutLocally() {
         unchecked = false;
-        await tokens.clear();
-        await users.clear();
-        setAnonymous();
+        try {
+            await tokens.clear();
+        } finally {
+            await users.clear();
+            setAnonymous();
+        }
     }
 
     // Asks the server who the user is. Refused: signed out. No answer: the
@@ -70,9 +88,12 @@ export function createSessionService(
         } catch (err) {
             if (!isSessionRefused(err)) throw err;
             await tokens.runIfCurrent(generation, async (tx) => {
-                await tx.clear();
-                await users.clear();
-                setAnonymous();
+                try {
+                    await tx.clear();
+                } finally {
+                    await users.clear();
+                    setAnonymous();
+                }
             });
             unchecked = false;
             return;
@@ -87,25 +108,37 @@ export function createSessionService(
         unchecked = false;
     }
 
+    async function restore() {
+        if (!(await tokens.get())) {
+            await users.clear();
+            return setAnonymous();
+        }
+        const generation = tokens.generation();
+        try {
+            await check();
+        } catch {
+            // Offline, timeout or server error: the tokens may still be
+            // valid. Restore the last user so the app (offline maps, hike in
+            // progress) stays usable, and check again once online.
+            await tokens.runIfCurrent(generation, async () => {
+                unchecked = true;
+                const cached = await users.get();
+                if (cached) setAuthenticated(cached);
+                else setAnonymous();
+            });
+        }
+    }
+
     return {
         async hydrate() {
-            if (!(await tokens.get())) {
-                await users.clear();
-                return setAnonymous();
-            }
-            const generation = tokens.generation();
             try {
-                await check();
+                await restore();
             } catch {
-                // Offline, timeout or server error: the tokens may still be
-                // valid. Restore the last user so the app (offline maps, hike
-                // in progress) stays usable, and check again once online.
-                await tokens.runIfCurrent(generation, async () => {
-                    unchecked = true;
-                    const cached = await users.get();
-                    if (cached) setAuthenticated(cached);
-                    else setAnonymous();
-                });
+                // Unexpected storage failure: never leave the app loading,
+                // which would keep an empty screen once the splash hides.
+                if (useSessionStore.getState().status === "loading") {
+                    setAnonymous();
+                }
             }
         },
         revalidate() {

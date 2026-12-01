@@ -402,6 +402,78 @@ describe("createSessionService", () => {
             expect(me).toHaveBeenCalledTimes(calls);
         });
     });
+
+    describe("when the phone storage fails", () => {
+        const brokenUsers: UserCache = {
+            get: async () => {
+                throw new Error("keychain unavailable");
+            },
+            set: async () => {
+                throw new Error("keychain unavailable");
+            },
+            clear: async () => {
+                throw new Error("keychain unavailable");
+            },
+        };
+
+        it("leaves the splash without stored tokens", async () => {
+            await createSessionService(
+                fakeApi(),
+                memoryTokens().store,
+                brokenUsers,
+            ).hydrate();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+        });
+
+        it("signs out a session refused at startup", async () => {
+            const tokens = memoryTokens({
+                accessToken: "a",
+                refreshToken: "r",
+            });
+            await createSessionService(
+                fakeApi({
+                    me: async () => {
+                        throw new ApiError(401, "UNAUTHORIZED", "no");
+                    },
+                }),
+                tokens.store,
+                brokenUsers,
+            ).hydrate();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+            expect(tokens.current()).toBeNull();
+        });
+
+        it("leaves the splash when the tokens cannot be read", async () => {
+            const tokens = createSessionTokenStore({
+                get: async () => {
+                    throw new Error("keychain unavailable");
+                },
+                set: async () => {},
+                clear: async () => {},
+            });
+            await createSessionService(
+                fakeApi(),
+                tokens,
+                memoryUsers().cache,
+            ).hydrate();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+        });
+
+        it("still signs in and out", async () => {
+            const service = createSessionService(
+                fakeApi(),
+                memoryTokens().store,
+                brokenUsers,
+            );
+            await service.login({
+                email: "alice@example.com",
+                password: "secret12",
+            });
+            expect(useSessionStore.getState().status).toBe("authenticated");
+            await service.logout();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+        });
+    });
 });
 
 describe("mapAuthResponse", () => {

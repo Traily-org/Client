@@ -13,9 +13,10 @@ export const apiClient = createApiClient({
     timeoutMs: API_TIMEOUT_MS,
     tokens: sessionTokens,
     // Same clean-up as a sign out: no tokens, and no user kept on the phone.
+    // The user is signed out even if forgetting the kept user fails.
     onSessionExpired: async () => {
-        await secureUserCache.clear();
         setAnonymous();
+        await secureUserCache.clear().catch(() => {});
     },
 });
 
