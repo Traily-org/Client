@@ -474,6 +474,73 @@ describe("createSessionService", () => {
             expect(useSessionStore.getState().status).toBe("anonymous");
         });
     });
+
+    describe("when the server is slow at startup", () => {
+        // `me` answers only when the test calls `answer`.
+        function slowServer() {
+            let answer: (result: User | Error) => void = () => {};
+            const me = jest.fn(async () => {
+                const result = await new Promise<User | Error>(
+                    (r) => (answer = r),
+                );
+                if (result instanceof Error) throw result;
+                return result;
+            });
+            return { me, answer: (r: User | Error) => answer(r) };
+        }
+
+        function slowService(me: AuthApi["me"]) {
+            const tokens = memoryTokens({
+                accessToken: "a",
+                refreshToken: "r",
+            });
+            const users = memoryUsers(user);
+            const service = createSessionService(
+                fakeApi({ me }),
+                tokens.store,
+                users.cache,
+                { startupCheckWaitMs: 10 },
+            );
+            return { service, tokens, users };
+        }
+
+        it("opens with the last user, then applies the late answer", async () => {
+            const server = slowServer();
+            const { service, users } = slowService(server.me);
+            await service.hydrate();
+            expect(useSessionStore.getState()).toMatchObject({
+                status: "authenticated",
+                user,
+            });
+
+            const fresh = { ...user, displayName: "Alice" };
+            server.answer(fresh);
+            await service.revalidate();
+            expect(useSessionStore.getState().user).toEqual(fresh);
+            expect(users.current()).toEqual(fresh);
+            expect(server.me).toHaveBeenCalledTimes(1);
+        });
+
+        it("does not start a second check while the first one runs", async () => {
+            const server = slowServer();
+            const { service } = slowService(server.me);
+            await service.hydrate();
+            const again = service.revalidate();
+            server.answer(user);
+            await again;
+            expect(server.me).toHaveBeenCalledTimes(1);
+        });
+
+        it("signs out when the late answer refuses the session", async () => {
+            const server = slowServer();
+            const { service, tokens } = slowService(server.me);
+            await service.hydrate();
+            server.answer(new ApiError(401, "UNAUTHORIZED", "no"));
+            await service.revalidate();
+            expect(useSessionStore.getState().status).toBe("anonymous");
+            expect(tokens.current()).toBeNull();
+        });
+    });
 });
 
 describe("mapAuthResponse", () => {

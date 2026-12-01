@@ -46,10 +46,38 @@ function bestEffort(cache: UserCache): UserCache {
     };
 }
 
+/**
+ * Longest wait on the splash for the server to confirm the session. Past it,
+ * the app opens with the last user and the check ends in the background. The
+ * check is not aborted: a refresh cut short after the server rotated the
+ * refresh token would keep the old one, whose reuse revokes every session.
+ */
+const STARTUP_CHECK_WAIT_MS = 5_000;
+
+export interface SessionOptions {
+    startupCheckWaitMs?: number;
+}
+
+/** How `pending` ends: settled or failed within `ms`, or still running. */
+function settleWithin(pending: Promise<void>, ms: number) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<"late">((resolve) => {
+        timer = setTimeout(() => resolve("late"), ms);
+    });
+    return Promise.race([
+        pending.then(
+            () => "settled" as const,
+            () => "failed" as const,
+        ),
+        late,
+    ]).finally(() => clearTimeout(timer));
+}
+
 export function createSessionService(
     api: AuthApi,
     tokens: SessionTokenStore,
     userCache: UserCache,
+    { startupCheckWaitMs = STARTUP_CHECK_WAIT_MS }: SessionOptions = {},
 ): SessionService {
     const users = bestEffort(userCache);
     // Tokens kept but not confirmed by the server (offline at startup).
@@ -108,25 +136,40 @@ export function createSessionService(
         unchecked = false;
     }
 
+    // One check at a time: later calls wait for the one in flight.
+    function track(pending: Promise<void>): Promise<void> {
+        checking = pending
+            .catch(() => {
+                // Still unreachable: keep the session, check next time.
+            })
+            .finally(() => {
+                checking = null;
+            });
+        return checking;
+    }
+
     async function restore() {
         if (!(await tokens.get())) {
             await users.clear();
             return setAnonymous();
         }
         const generation = tokens.generation();
-        try {
-            await check();
-        } catch {
-            // Offline, timeout or server error: the tokens may still be
-            // valid. Restore the last user so the app (offline maps, hike in
-            // progress) stays usable, and check again once online.
-            await tokens.runIfCurrent(generation, async () => {
-                unchecked = true;
-                const cached = await users.get();
-                if (cached) setAuthenticated(cached);
-                else setAnonymous();
-            });
-        }
+        const pending = check();
+        const outcome = await settleWithin(pending, startupCheckWaitMs);
+        if (outcome === "settled") return;
+        // Offline, timeout, server error, or just slow: the tokens may still
+        // be valid. Restore the last user so the app (offline maps, hike in
+        // progress) stays usable. A slow check goes on in the background and
+        // settles the session when it ends; otherwise, check again online.
+        if (outcome === "late") track(pending);
+        await tokens.runIfCurrent(generation, async () => {
+            // The background check may have settled the session already.
+            if (useSessionStore.getState().status !== "loading") return;
+            unchecked = true;
+            const cached = await users.get();
+            if (cached) setAuthenticated(cached);
+            else setAnonymous();
+        });
     }
 
     return {
@@ -143,14 +186,7 @@ export function createSessionService(
         },
         revalidate() {
             if (!unchecked) return Promise.resolve();
-            checking ??= check()
-                .catch(() => {
-                    // Still unreachable: keep the session, check next time.
-                })
-                .finally(() => {
-                    checking = null;
-                });
-            return checking;
+            return checking ?? track(check());
         },
         async login(input) {
             await start(
