@@ -464,10 +464,7 @@ export function TrailyMap({
                     ))}
                 </ShapeSource>
                 {/* The part of the hike already walked, over its trail. */}
-                <ShapeSource
-                    id={HIKE_SOURCE_ID}
-                    shape={toHikeGeoJSON(hike?.walkedRoute, hike?.track)}
-                >
+                <ShapeSource id={HIKE_SOURCE_ID} shape={toHikeGeoJSON(hike)}>
                     {getHikeLayers().map((layer) => (
                         <MapboxLayerView
                             key={layer.id}

@@ -1,3 +1,5 @@
+import { mapOverlayColors } from "@/constants/theme-colors";
+
 /**
  * MapTiler API key (free tier: https://cloud.maptiler.com/account/keys/).
  * Restrict it to the app's origins/bundle IDs in the MapTiler dashboard —
@@ -483,12 +485,15 @@ export const HIKE_SOURCE_ID = "hike";
 const WALKED_COLOR = "#9d9daa";
 /** The walker's own track: apart from every difficulty color. */
 const TRACK_COLOR = "#2f6fe0";
+/** Way back to the route: the off-trail banner's color. */
+const REJOIN_COLOR = mapOverlayColors.warning;
 
 /**
  * Layers drawing the hike source above the trails: the part of the route
  * already walked, as wide as the picked trail's line so it covers it
- * exactly, over the same white casing; then the walker's own track, a thin
- * line with a white edge, detours included.
+ * exactly, over the same white casing; off the route, dots leading back to
+ * it; then the walker's own track, a thin line with a white edge, detours
+ * included.
  */
 export function getHikeLayers(): TrailLayer[] {
     const layout = { "line-join": "round", "line-cap": "round" };
@@ -512,6 +517,29 @@ export function getHikeLayers(): TrailLayer[] {
                     16,
                     8,
                 ],
+            },
+        },
+        {
+            id: "hike-rejoin",
+            type: "line",
+            source: HIKE_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: ["==", ["get", "kind"], "rejoin"],
+            layout,
+            paint: {
+                "line-color": REJOIN_COLOR,
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    3,
+                    16,
+                    6,
+                ],
+                // Round caps turn zero-length dashes into dots, two line
+                // widths apart.
+                "line-dasharray": [0, 2],
             },
         },
         {

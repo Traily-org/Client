@@ -99,6 +99,12 @@ export interface MapHike {
     /** The walker left the route: the camera faces their own heading. */
     offTrail: boolean;
     /**
+     * Off the route, the point to head back to on it: a dotted line leads
+     * there from the walker, and the camera keeps it on screen as far as
+     * it can. Null on the route.
+     */
+    rejoin: [number, number] | null;
+    /**
      * The walker's own track, as the GPS recorded it, detours included:
      * a thin line over the route, start first.
      */

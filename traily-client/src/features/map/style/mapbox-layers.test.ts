@@ -33,9 +33,12 @@ describe("toMapboxLayer", () => {
         const layers = getHikeLayers().map(toMapboxLayer);
         expect(layers.map((layer) => layer.id)).toEqual([
             "hike-walked",
+            "hike-rejoin",
             "hike-track-casing",
             "hike-track",
         ]);
         expect(layers.every((layer) => layer.sourceID === "hike")).toBe(true);
+        // Dots back to the route, in Mapbox's camelCase.
+        expect(layers[1].style).toMatchObject({ lineDasharray: [0, 2] });
     });
 });

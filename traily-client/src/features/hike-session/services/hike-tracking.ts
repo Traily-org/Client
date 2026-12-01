@@ -52,6 +52,8 @@ export const NO_TRACKING: HikeTracking = {
     routeLengthM: 0,
     offTrail: false,
     distanceToRouteM: 0,
+    rejoinPoint: null,
+    offTrailSince: null,
     streak: 0,
     position: null,
     heading: 0,
@@ -136,6 +138,11 @@ export function addFix(
         routeLengthM: line.length,
         offTrail,
         distanceToRouteM: match.distance,
+        // Off the trail, the match spans the whole rest of the route.
+        rejoinPoint: offTrail ? match.point : null,
+        offTrailSince: offTrail
+            ? (tracking.offTrailSince ?? fix.timestamp)
+            : null,
         streak,
         // On the route, the walker is drawn on it rather than a few meters
         // aside, where the GPS put them.

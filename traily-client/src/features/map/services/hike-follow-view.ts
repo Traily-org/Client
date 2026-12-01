@@ -27,6 +27,11 @@ export const AIM_AHEAD_M = 40;
  * further out, the path itself gets hard to read.
  */
 export const AUTO_MIN_ZOOM = 15.5;
+/**
+ * Lowest zoom the camera pulls back to on its own off the trail, to keep
+ * the way back on screen: the route still reads, a kilometer or so away.
+ */
+export const OFF_TRAIL_MIN_ZOOM = 14;
 
 /**
  * Screen room the route ahead may use, as shares of the map's height (the
@@ -237,17 +242,23 @@ export function getFitZoom(
 /**
  * Zoom showing the route ahead: the walker's chosen zoom when it already
  * does, pulled back otherwise (a bend, a hairpin), down to `AUTO_MIN_ZOOM`.
+ * Off the trail, `rejoin` (the point to head back to) is kept on screen
+ * instead, down to `OFF_TRAIL_MIN_ZOOM`.
  */
 export function getLookAheadZoom(
     position: LngLat,
     upcomingRoute: LngLat[],
-    offTrail: boolean,
+    rejoin: LngLat | null,
     bearing: number,
     pitch: number,
     size: ViewSize,
     preferredZoom: number,
 ): number {
-    if (offTrail || upcomingRoute.length < 2) return preferredZoom;
+    if (rejoin) {
+        const fit = getFitZoom(position, [rejoin], bearing, pitch, size);
+        return Math.min(preferredZoom, Math.max(OFF_TRAIL_MIN_ZOOM, fit));
+    }
+    if (upcomingRoute.length < 2) return preferredZoom;
     const ahead = lineUpTo(upcomingRoute, LOOK_AHEAD_M);
     const fit = getFitZoom(position, ahead, bearing, pitch, size);
     return Math.min(preferredZoom, Math.max(AUTO_MIN_ZOOM, fit));

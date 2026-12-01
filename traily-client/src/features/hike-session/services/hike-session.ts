@@ -10,6 +10,7 @@ const IDLE: HikeSession = {
     elapsedBeforeMs: 0,
     runningSince: null,
     tracking: NO_TRACKING,
+    remindersMuted: false,
 };
 
 let session = IDLE;
@@ -52,6 +53,7 @@ export function startHike(now = Date.now()) {
         elapsedBeforeMs: 0,
         runningSince: now,
         tracking: NO_TRACKING,
+        remindersMuted: false,
     });
 }
 
@@ -62,7 +64,19 @@ export function startHike(now = Date.now()) {
 export function recordFix(fix: LocationFix, route: LngLat[]) {
     if (session.status !== "running") return;
     const tracking = addFix(session.tracking, fix, route);
-    if (tracking !== session.tracking) update({ ...session, tracking });
+    if (tracking === session.tracking) return;
+    // Back on the trail: the next detour reminds again.
+    const remindersMuted = session.remindersMuted && tracking.offTrail;
+    update({ ...session, tracking, remindersMuted });
+}
+
+/**
+ * Turns off the reminders of the current detour, until the walker is back
+ * on the trail. Ignored on the trail.
+ */
+export function muteOffTrailReminders() {
+    if (session.status === "idle" || !session.tracking.offTrail) return;
+    update({ ...session, remindersMuted: true });
 }
 
 export function pauseHike(now = Date.now()) {

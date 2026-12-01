@@ -16,7 +16,7 @@ import type { LngLat } from "../types";
  * the map moves the camera on the route's rail until dragged off it; it
  * then stays free until `rejoinRail` (or `recenter`). Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
- * leaves or rejoins the route.
+ * leaves or rejoins the route, and now and then on a long detour.
  */
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
@@ -35,7 +35,7 @@ export function useHikeMap(route: LngLat[] | undefined) {
 
     useSimulatedLocation(session.status, route);
     const tracking = session.tracking;
-    useOffTrailFeedback(active ? tracking.offTrail : null);
+    useOffTrailFeedback(active ? tracking : null, session.remindersMuted);
 
     let hike: MapHike | undefined;
     if (active && session.trail && route && route.length >= 2) {
@@ -51,6 +51,7 @@ export function useHikeMap(route: LngLat[] | undefined) {
             walkedRoute: sliceLine(line, 0, tracking.progressM),
             upcomingRoute: sliceLine(line, tracking.progressM, line.length),
             offTrail: tracking.offTrail,
+            rejoin: tracking.offTrail ? tracking.rejoinPoint : null,
             track: tracking.track,
             paused: session.status === "paused",
             following,

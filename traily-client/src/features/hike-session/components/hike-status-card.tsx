@@ -31,12 +31,14 @@ import {
     ON_GLASS_MUTED,
 } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
+import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 
 import { useHikeProgress, useHikeSession } from "../hooks/use-hike-session";
 import {
+    formatDirection,
     formatDistanceKm,
     formatDistanceM,
     formatElapsed,
@@ -44,10 +46,12 @@ import {
 import {
     clearHikeTrail,
     endHike,
+    muteOffTrailReminders,
     pauseHike,
     resumeHike,
 } from "../services/hike-session";
-import type { HikeStatus } from "../types";
+import { bearingBetween } from "../services/polyline";
+import type { HikeStatus, HikeTracking } from "../types";
 
 const EXPANDED_WIDTH = 270;
 const COMPACT_HEIGHT = 40;
@@ -118,6 +122,7 @@ export function HikeStatusCard() {
         session.status !== "idle" && session.tracking.offTrail
             ? formatDistanceM(session.tracking.distanceToRouteM)
             : null;
+    const trailDirection = getTrailDirection(session.tracking);
 
     const summary =
         `Randonnée ${status.label.toLowerCase()}, ${time}, ${distance}` +
@@ -326,35 +331,87 @@ export function HikeStatusCard() {
                     </View>
                 )}
             </Animated.View>
-            {offTrail && <OffTrailBanner distance={offTrail} />}
+            {offTrail && (
+                <OffTrailBanner
+                    distance={offTrail}
+                    direction={trailDirection}
+                    muted={session.remindersMuted}
+                />
+            )}
         </>
     );
 }
 
+/** "au nord-est": where the way back to the route heads, if known. */
+function getTrailDirection(tracking: HikeTracking): string | null {
+    const { position, rejoinPoint } = tracking;
+    if (!position || !rejoinPoint) return null;
+    return formatDirection(bearingBetween(position, rejoinPoint));
+}
+
+interface OffTrailBannerProps {
+    /** "35 m" to the route. */
+    distance: string;
+    /** "au nord-est": where the route lies, if known. */
+    direction: string | null;
+    /** The reminders of this detour are off: no button to turn them off. */
+    muted: boolean;
+}
+
 /**
  * Under the card while the walker is away from the planned route, with how
- * far: it goes once they rejoin it.
+ * far and which way it lies, and a button turning off the reminders of a
+ * long detour: it goes once they rejoin it.
  */
-function OffTrailBanner({ distance }: { distance: string }) {
+function OffTrailBanner({ distance, direction, muted }: OffTrailBannerProps) {
+    const { pressed, pressHandlers } = usePressed();
+    const where = direction ? `, sentier ${direction}` : "";
     return (
         <Animated.View
             entering={FadeInUp.duration(RESIZE_MS)}
             exiting={FadeOut.duration(RESIZE_MS)}
             layout={RESIZE}
-            accessibilityRole="alert"
-            accessibilityLabel={`Hors tracé, à ${distance} du parcours`}
             style={styles.offTrail}
         >
-            <Icon
-                ios="exclamationmark.triangle.fill"
-                material="warning"
-                size={14}
-                color={WARNING}
-            />
-            <Text style={styles.offTrailText}>Hors tracé · {distance}</Text>
+            <View
+                accessible
+                accessibilityRole="alert"
+                accessibilityLabel={`Hors tracé, à ${distance} du parcours${where}`}
+                style={styles.offTrailInfo}
+            >
+                <Icon
+                    ios="exclamationmark.triangle.fill"
+                    material="warning"
+                    size={14}
+                    color={WARNING}
+                />
+                <Text style={styles.offTrailText}>
+                    Hors tracé · {distance}
+                    {direction && ` · sentier ${direction}`}
+                </Text>
+            </View>
+            {!muted && (
+                <Pressable
+                    onPress={muteOffTrailReminders}
+                    {...pressHandlers}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ignorer"
+                    accessibilityHint="Coupe les rappels jusqu’au retour sur le tracé"
+                    hitSlop={OFF_TRAIL_BUTTON_SLOP}
+                    style={[
+                        styles.offTrailButton,
+                        pressed && styles.offTrailButtonPressed,
+                    ]}
+                >
+                    <Text style={styles.offTrailButtonLabel}>Ignorer</Text>
+                </Pressable>
+            )}
         </Animated.View>
     );
 }
+
+/** Reaches the 44 points of a touch target around the small button. */
+const OFF_TRAIL_BUTTON_SLOP = (MIN_TOUCH_TARGET - 24) / 2;
 
 /**
  * Thin ring in the hike's color that spreads out from the compact pill and
@@ -564,21 +621,39 @@ const styles = StyleSheet.create({
     offTrail: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: 10,
         marginTop: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingLeft: 12,
+        paddingRight: 6,
+        paddingVertical: 4,
+        minHeight: 32,
         borderRadius: 14,
         backgroundColor: mapOverlayColors.surface,
         borderWidth: 1,
         borderColor: withAlpha(WARNING, 0.35),
     },
+    offTrailInfo: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        flexShrink: 1,
+    },
     offTrailText: {
+        flexShrink: 1,
         fontSize: 13,
         fontWeight: "600",
         color: WARNING,
         fontVariant: ["tabular-nums"],
     },
+    offTrailButton: {
+        height: 24,
+        justifyContent: "center",
+        paddingHorizontal: 10,
+        borderRadius: 12,
+        backgroundColor: withAlpha(WARNING, 0.12),
+    },
+    offTrailButtonPressed: { backgroundColor: withAlpha(WARNING, 0.24) },
+    offTrailButtonLabel: { fontSize: 13, fontWeight: "600", color: WARNING },
     confirm: { gap: 8 },
     confirmText: { fontSize: 13, fontWeight: "600", color: ON_GLASS },
 });

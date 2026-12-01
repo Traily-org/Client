@@ -35,3 +35,20 @@ export function formatDistanceM(meters: number): string {
     if (meters < 1000) return `${Math.round(meters)} m`;
     return formatDistanceKm(meters / 1000);
 }
+
+const DIRECTIONS = [
+    "au nord",
+    "au nord-est",
+    "à l’est",
+    "au sud-est",
+    "au sud",
+    "au sud-ouest",
+    "à l’ouest",
+    "au nord-ouest",
+];
+
+/** "au nord-est": the closest of 8 compass points to `bearing`. */
+export function formatDirection(bearing: number): string {
+    const turn = ((bearing % 360) + 360) % 360;
+    return DIRECTIONS[Math.round(turn / 45) % DIRECTIONS.length];
+}

@@ -8,6 +8,7 @@ import {
     getReliefSamplePoints,
     getVisiblePitch,
     lineUpTo,
+    OFF_TRAIL_MIN_ZOOM,
     RELIEF_MIN_PITCH,
     smoothFollowView,
     startFollowMotion,
@@ -102,21 +103,44 @@ describe("getFitZoom", () => {
 describe("getLookAheadZoom", () => {
     it("keeps the chosen zoom when the route ahead shows", () => {
         const route = [at(0, 0), at(0, 300)];
-        expect(getLookAheadZoom(ORIGIN, route, false, 0, 72, SIZE, 18)).toBe(
-            18,
-        );
+        expect(getLookAheadZoom(ORIGIN, route, null, 0, 72, SIZE, 18)).toBe(18);
     });
 
     it("stops pulling back at the lowest automatic zoom", () => {
         const route = [at(0, 0), at(2000, 0)];
-        expect(getLookAheadZoom(ORIGIN, route, false, 0, 72, SIZE, 18)).toBe(
+        expect(getLookAheadZoom(ORIGIN, route, null, 0, 72, SIZE, 18)).toBe(
             AUTO_MIN_ZOOM,
         );
     });
 
-    it("keeps the chosen zoom off the trail", () => {
+    it("keeps the chosen zoom off the trail when the way back shows", () => {
         const route = [at(0, 0), at(2000, 0)];
-        expect(getLookAheadZoom(ORIGIN, route, true, 0, 72, SIZE, 17)).toBe(17);
+        const rejoin = at(10, 10);
+        expect(getLookAheadZoom(ORIGIN, route, rejoin, 0, 72, SIZE, 17)).toBe(
+            17,
+        );
+    });
+
+    it("pulls back off the trail to show the way back", () => {
+        const route = [at(0, 0), at(2000, 0)];
+        const zoom = getLookAheadZoom(
+            ORIGIN,
+            route,
+            at(200, 0),
+            0,
+            72,
+            SIZE,
+            18,
+        );
+        expect(zoom).toBeLessThan(18);
+        expect(zoom).toBeGreaterThan(OFF_TRAIL_MIN_ZOOM);
+    });
+
+    it("stops pulling back off the trail at its lowest zoom", () => {
+        const route = [at(0, 0), at(2000, 0)];
+        expect(
+            getLookAheadZoom(ORIGIN, route, at(3000, 0), 0, 72, SIZE, 18),
+        ).toBe(OFF_TRAIL_MIN_ZOOM);
     });
 });
 

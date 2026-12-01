@@ -398,7 +398,7 @@ export function useHikeCamera({
             zoom: getLookAheadZoom(
                 lngLat,
                 hike.upcomingRoute,
-                hike.offTrail,
+                hike.rejoin,
                 bearing,
                 pitch,
                 { width, height },

@@ -27,6 +27,14 @@ export interface HikeTracking {
     offTrail: boolean;
     /** Distance from the last fix to the planned route, in meters. */
     distanceToRouteM: number;
+    /**
+     * Off the trail, closest point of the route still ahead (a little GPS
+     * noise behind the progress included): where to head back to. Null on
+     * the trail.
+     */
+    rejoinPoint: LngLat | null;
+    /** Off the trail, when the walker left it (fix time, ms). */
+    offTrailSince: number | null;
     /** Fixes in a row past the threshold to go off or back on the trail. */
     streak: number;
     /** Where to draw the walker, null before the first fix. */
@@ -53,4 +61,9 @@ export interface HikeSession {
     runningSince: number | null;
     /** What the GPS told since the start. */
     tracking: HikeTracking;
+    /**
+     * The walker turned off the reminders of a long detour: they stay off
+     * until the walker is back on the trail.
+     */
+    remindersMuted: boolean;
 }
