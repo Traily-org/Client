@@ -6,8 +6,10 @@ import {
     getFitZoom,
     getLookAheadZoom,
     getReliefSamplePoints,
+    getScreenOffset,
     getVisiblePitch,
     lineUpTo,
+    metersPerPoint,
     OFF_TRAIL_MIN_ZOOM,
     RELIEF_MIN_PITCH,
     smoothFollowView,
@@ -294,5 +296,41 @@ describe("smoothFollowView", () => {
             const previous = i === 0 ? 18 : zooms[i - 1];
             expect(previous - zoom).toBeLessThanOrEqual(0.3 + 1e-9);
         });
+    });
+});
+
+describe("getScreenOffset", () => {
+    const view = { bearing: 0, pitch: 60, zoom: 17 };
+
+    it("puts the center on the focus", () => {
+        const [dx, dy] = getScreenOffset(ORIGIN, ORIGIN, view, 800) ?? [];
+        expect(dx).toBeCloseTo(0, 9);
+        expect(dy).toBeCloseTo(0, 9);
+    });
+
+    it("puts a point aside at its distance in points, at the center", () => {
+        const [dx, dy] = getScreenOffset(ORIGIN, at(10, 0), view, 800) ?? [];
+        // About 1.19 m per point at zoom 17 and latitude 45.
+        expect(dx).toBeCloseTo(10 / metersPerPoint(17, ORIGIN[1]), 3);
+        expect(dy).toBeCloseTo(0, 6);
+    });
+
+    it("puts a point ahead higher, squeezed by the tilt", () => {
+        const [, flatDy] =
+            getScreenOffset(ORIGIN, at(0, 10), { ...view, pitch: 0 }, 800) ??
+            [];
+        const [, tiltedDy] =
+            getScreenOffset(ORIGIN, at(0, 10), view, 800) ?? [];
+        expect(flatDy).toBeCloseTo(-10 / metersPerPoint(17, ORIGIN[1]), 3);
+        expect(tiltedDy).toBeLessThan(0);
+        expect(tiltedDy).toBeGreaterThan(flatDy ?? 0);
+    });
+
+    it("turns with the map", () => {
+        // Facing east, a point to the north is on the left.
+        const [dx] =
+            getScreenOffset(ORIGIN, at(0, 10), { ...view, bearing: 90 }, 800) ??
+            [];
+        expect(dx).toBeLessThan(0);
     });
 });

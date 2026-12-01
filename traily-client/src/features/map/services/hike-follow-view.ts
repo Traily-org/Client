@@ -279,6 +279,30 @@ function pointToward(
     ];
 }
 
+/**
+ * Where `point` shows on screen from the camera's center (its focus), in
+ * points, right and down, the camera framed by `view` on a map
+ * `height` points high. Pinhole camera over flat ground, as in
+ * `getFitZoom`. Null behind the camera.
+ */
+export function getScreenOffset(
+    center: LngLat,
+    point: LngLat,
+    view: FollowView,
+    height: number,
+): [number, number] | null {
+    const [east, north] = toMeters(center, point);
+    const b = (view.bearing * Math.PI) / 180;
+    const p = (view.pitch * Math.PI) / 180;
+    const forward = east * Math.sin(b) + north * Math.cos(b);
+    const aside = east * Math.cos(b) - north * Math.sin(b);
+    const focal = FOCAL_PER_HEIGHT * height;
+    const depth =
+        getCameraDistance(view.zoom, center[1], height) + forward * Math.sin(p);
+    if (depth <= 0) return null;
+    return [(aside * focal) / depth, (-forward * Math.cos(p) * focal) / depth];
+}
+
 /** Camera's distance to the point it centers, in meters. */
 export function getCameraDistance(
     zoom: number,

@@ -16,7 +16,6 @@ import {
     useEffectEvent,
     useRef,
     useState,
-    useSyncExternalStore,
 } from "react";
 import {
     PanResponder,
@@ -25,9 +24,14 @@ import {
     useWindowDimensions,
     View,
 } from "react-native";
-import { useSharedValue } from "react-native-reanimated";
+import Animated, {
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
 import { useBatterySaver } from "@/hooks/use-battery-saver";
 import { getBounds } from "@/utils/bounds";
 
@@ -61,7 +65,6 @@ import {
     getMapboxStyleURL,
     hasTerrain,
     MAPBOX_TERRAIN_EXAGGERATION,
-    RAIL_FOCUS_STYLE,
 } from "../style/mapbox-style";
 import type { MapTrail, PhotoPin, TrailyMapProps } from "../types";
 
@@ -184,28 +187,58 @@ async function trailAt(
     return found?.features.map(getTrailId).find((id) => id !== null) ?? null;
 }
 
-const NO_POINT: GeoJSON.FeatureCollection = {
-    type: "FeatureCollection",
-    features: [],
-};
+const RAIL_MARK_SIZE = 10;
+const RAIL_MARK_FADE_MS = 150;
 
 /**
  * Faint dot on the route where the camera looks while it rides the hike
- * rail. Redraws on its own at the camera's pace, not the whole map.
+ * rail. The camera keeps that point on its focus, where the dot stays
+ * while the map slides under it: smooth whatever the pace of the camera's
+ * moves. It only moves aside when the magnet or the join draw the camera
+ * off the route, on the UI thread, without a render.
  */
 function RailFocusMark({ store }: { store: RailFocusStore }) {
-    const point = useSyncExternalStore(store.subscribe, store.get, store.get);
-    const shape: GeoJSON.Feature | GeoJSON.FeatureCollection = point
-        ? {
-              type: "Feature",
-              properties: {},
-              geometry: { type: "Point", coordinates: point },
-          }
-        : NO_POINT;
+    const { width, height } = useWindowDimensions();
+    const dx = useSharedValue(0);
+    const dy = useSharedValue(0);
+    const opacity = useSharedValue(0);
+
+    useEffect(
+        () =>
+            store.subscribe(() => {
+                const offset = store.get();
+                if (offset) {
+                    dx.set(offset.dx);
+                    dy.set(offset.dy);
+                }
+                opacity.set(
+                    withTiming(offset ? 1 : 0, {
+                        duration: RAIL_MARK_FADE_MS,
+                    }),
+                );
+            }),
+        [store, dx, dy, opacity],
+    );
+
+    const animatedStyle = useAnimatedStyle(() => ({
+        opacity: opacity.get(),
+        transform: [{ translateX: dx.get() }, { translateY: dy.get() }],
+    }));
+
     return (
-        <ShapeSource id="hike-rail-focus" shape={shape}>
-            <CircleLayer id="hike-rail-focus" style={RAIL_FOCUS_STYLE} />
-        </ShapeSource>
+        <Animated.View
+            pointerEvents="none"
+            style={[
+                styles.railMark,
+                {
+                    left: width / 2 - RAIL_MARK_SIZE / 2,
+                    top:
+                        height * (1 - FOLLOW_FOCUS_FROM_BOTTOM) -
+                        RAIL_MARK_SIZE / 2,
+                },
+                animatedStyle,
+            ]}
+        />
     );
 }
 
@@ -503,7 +536,6 @@ export function TrailyMap({
                         />
                     ))}
                 </ShapeSource>
-                <RailFocusMark store={hikeCamera.railFocus} />
                 {/* As on the trail sheet's map: photo pins along the focused
                     trail, its end above them. */}
                 {pins.map((pin) => (
@@ -544,6 +576,7 @@ export function TrailyMap({
                     </MarkerView>
                 )}
             </MapView>
+            <RailFocusMark store={hikeCamera.railFocus} />
         </View>
     );
 }
@@ -551,4 +584,13 @@ export function TrailyMap({
 const styles = StyleSheet.create({
     container: { flex: 1 },
     map: { flex: 1 },
+    railMark: {
+        position: "absolute",
+        width: RAIL_MARK_SIZE,
+        height: RAIL_MARK_SIZE,
+        borderRadius: RAIL_MARK_SIZE / 2,
+        backgroundColor: withAlpha(mapOverlayColors.surface, 0.55),
+        borderWidth: 1,
+        borderColor: withAlpha(mapOverlayColors.foreground, 0.3),
+    },
 });

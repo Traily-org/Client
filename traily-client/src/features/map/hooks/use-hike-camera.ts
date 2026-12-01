@@ -28,6 +28,7 @@ import {
     getCameraDistance,
     getLookAheadZoom,
     getReliefSamplePoints,
+    getScreenOffset,
     getVisiblePitch,
     metersPerPoint,
     smoothFollowView,
@@ -258,10 +259,9 @@ export function useHikeCamera({
     // in between, sent when the camera comes to rest.
     const sentRef = useRef<{ at: number; stop: FollowStop } | null>(null);
     const heldStopRef = useRef<FollowStop | null>(null);
-    // Point of the route the camera looks at on the rail, for the map to
-    // mark: published with each camera move, the held one with it.
+    // Where the point of the route the camera looks at on the rail shows,
+    // for the map to mark: published at each rail frame.
     const [railFocus] = useState(createRailFocusStore);
-    const heldFocusRef = useRef<LngLat | null>(null);
 
     // What the rail reads between renders: its moves run outside them.
     const latestRef = useRef({
@@ -458,14 +458,9 @@ export function useHikeCamera({
     /**
      * Sends the camera move of a rail frame to the map: at most every
      * `pace.railSendMs`, and not when it didn't move. A move held
-     * back goes with `flushRailCamera`. `focus` is the point of the route
-     * it looks at, null off the rail: published with the move.
+     * back goes with `flushRailCamera`.
      */
-    function sendRailCamera(
-        center: LngLat,
-        view: FollowView,
-        focus: LngLat | null,
-    ) {
+    function sendRailCamera(center: LngLat, view: FollowView) {
         const latest = latestRef.current;
         const stop: FollowStop = {
             ...getFollowStop(
@@ -493,14 +488,12 @@ export function useHikeCamera({
             }
             if (now - sent.at < latest.pace.railSendMs) {
                 heldStopRef.current = stop;
-                heldFocusRef.current = focus;
                 return;
             }
         }
         heldStopRef.current = null;
         sentRef.current = { at: now, stop };
         latest.controls.follow(stop);
-        railFocus.set(focus);
     }
 
     /** Sends the last move held back: the camera comes to rest there. */
@@ -510,7 +503,6 @@ export function useHikeCamera({
         heldStopRef.current = null;
         sentRef.current = { at: Date.now(), stop: held };
         latestRef.current.controls.follow(held);
-        railFocus.set(heldFocusRef.current);
     }
 
     /**
@@ -581,7 +573,11 @@ export function useHikeCamera({
             pitch: view.pitch,
             zoom: zoomRef.current,
         };
-        sendRailCamera(center, frameView, focus);
+        sendRailCamera(center, frameView);
+        // The map keeps the center on the focus: the route's point shows
+        // there, or aside while the magnet or the join draw the camera off.
+        const shown = getScreenOffset(center, focus, frameView, latest.height);
+        railFocus.set(shown ? { dx: shown[0], dy: shown[1] } : null);
 
         const now = Date.now();
         if (now - lastRailReliefRef.current > RAIL_RELIEF_INTERVAL_MS) {
@@ -616,11 +612,11 @@ export function useHikeCamera({
             chase(previous[1], target[1], elapsed, RAIL_FOLLOW_MS),
         ];
         freeViewRef.current = center;
-        sendRailCamera(
-            center,
-            { ...freeLookRef.current, zoom: zoomRef.current },
-            null,
-        );
+        sendRailCamera(center, {
+            ...freeLookRef.current,
+            zoom: zoomRef.current,
+        });
+        railFocus.set(null);
         return (
             Math.abs(target[0] - center[0]) < 1e-7 &&
             Math.abs(target[1] - center[1]) < 1e-7
@@ -742,7 +738,6 @@ export function useHikeCamera({
         joinGapRef.current = [0, 0];
         sentRef.current = null;
         heldStopRef.current = null;
-        heldFocusRef.current = null;
         railFocus.set(null);
     }
 
@@ -805,7 +800,10 @@ export function useHikeCamera({
          * camera is dragged off it.
          */
         railEnabled: running && onRail,
-        /** Point of the route the camera looks at on the rail, to mark. */
+        /**
+         * Where the point of the route the camera looks at on the rail
+         * shows, from the camera's focus, to mark.
+         */
         railFocus,
         /** A move starts: by hand, it stops following the walker. */
         handleMoveStart(userInteraction: boolean) {
