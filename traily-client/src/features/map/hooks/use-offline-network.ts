@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createPreference, oneOf, usePreference } from "@/lib/preferences";
 
 import type { OfflineMapNetwork } from "../services/offline-map-state";
 
@@ -11,30 +11,19 @@ export const OFFLINE_NETWORK_OPTIONS: readonly {
     { value: "any", label: "Wi-Fi et données mobiles" },
 ];
 
-// Shared by the map and the settings screen. In memory only: back to the
-// default on each app launch until the app has a persisted store. Wi-Fi by
-// default: a trail's map weighs tens of megabytes.
-let current: OfflineMapNetwork = "wifi";
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-    };
-}
-
-function getNetwork() {
-    return current;
-}
+// Shared by the map and the settings screen, kept on the device between
+// launches. Wi-Fi by default: a trail's map weighs tens of megabytes.
+const offlineNetwork = createPreference<OfflineMapNetwork>(
+    "offlineNetwork",
+    "wifi",
+    oneOf(["wifi", "any"] as const),
+);
 
 export function setOfflineNetwork(network: OfflineMapNetwork) {
-    if (network === current) return;
-    current = network;
-    listeners.forEach((listener) => listener());
+    offlineNetwork.set(network);
 }
 
 /** Network the offline maps may download over, chosen in the settings. */
 export function useOfflineNetwork(): OfflineMapNetwork {
-    return useSyncExternalStore(subscribe, getNetwork, getNetwork);
+    return usePreference(offlineNetwork);
 }

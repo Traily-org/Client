@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { createPreference, oneOf, usePreference } from "@/lib/preferences";
 
 import type { MapMode } from "../style/map-styles";
 
@@ -8,29 +8,19 @@ export const MAP_MODE_OPTIONS: readonly { value: MapMode; label: string }[] = [
     { value: "satellite", label: "Satellite" },
 ];
 
-// Shared by the map and the settings screen. In memory only: back to the
-// default on each app launch until the app has a persisted store.
-let currentMode: MapMode = "satellite";
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-    listeners.add(listener);
-    return () => {
-        listeners.delete(listener);
-    };
-}
-
-function getMode() {
-    return currentMode;
-}
+// Shared by the map and the settings screen, kept on the device between
+// launches.
+const mapMode = createPreference<MapMode>(
+    "mapMode",
+    "satellite",
+    oneOf(["topo", "satellite"] as const),
+);
 
 export function setMapMode(mode: MapMode) {
-    if (mode === currentMode) return;
-    currentMode = mode;
-    listeners.forEach((listener) => listener());
+    mapMode.set(mode);
 }
 
 /** Base map chosen in the settings. */
 export function useMapMode(): MapMode {
-    return useSyncExternalStore(subscribe, getMode, getMode);
+    return usePreference(mapMode);
 }
