@@ -29,6 +29,21 @@ export interface RequestOptions {
     auth?: boolean;
     /** Overrides the client timeout, for slow endpoints. */
     timeoutMs?: number;
+    /**
+     * Extra headers. They can never replace `Authorization`. On the web build
+     * the backend's CORS only allows `Authorization` and `Content-Type`: allow
+     * a new header there first, or the browser blocks the request. Native
+     * builds are not affected.
+     */
+    headers?: Record<string, string>;
+}
+
+interface SendOptions {
+    method: string;
+    body: unknown;
+    accessToken: string | null;
+    timeoutMs?: number;
+    headers?: Record<string, string>;
 }
 
 export interface ApiClient {
@@ -94,15 +109,21 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
 
     async function send(
         path: string,
-        method: string,
-        body: unknown,
-        accessToken: string | null,
-        timeoutMs = config.timeoutMs,
+        {
+            method,
+            body,
+            accessToken,
+            timeoutMs = config.timeoutMs,
+            headers: extraHeaders = {},
+        }: SendOptions,
     ): Promise<Response> {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
         const headers: Record<string, string> = { Accept: "application/json" };
         if (body !== undefined) headers["Content-Type"] = "application/json";
+        for (const [name, value] of Object.entries(extraHeaders)) {
+            if (name.toLowerCase() !== "authorization") headers[name] = value;
+        }
         if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
         try {
             return await doFetch(`${config.baseUrl}${path}`, {
@@ -129,12 +150,11 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         const tokens = await config.tokens.get();
         if (!tokens) return false;
         try {
-            const response = await send(
-                "/auth/refresh",
-                "POST",
-                { refresh_token: tokens.refreshToken },
-                null,
-            );
+            const response = await send("/auth/refresh", {
+                method: "POST",
+                body: { refresh_token: tokens.refreshToken },
+                accessToken: null,
+            });
             if (!response.ok) return false;
             const body = await readJson(response);
             const next = readTokens(isRecord(body) ? body.data : undefined);
@@ -159,23 +179,35 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         path: string,
         options: RequestOptions = {},
     ): Promise<T> {
-        const { method = "GET", body, auth = true, timeoutMs } = options;
+        const {
+            method = "GET",
+            body,
+            auth = true,
+            timeoutMs,
+            headers,
+        } = options;
         const token = auth
             ? ((await config.tokens.get())?.accessToken ?? null)
             : null;
 
-        let response = await send(path, method, body, token, timeoutMs);
+        let response = await send(path, {
+            method,
+            body,
+            accessToken: token,
+            timeoutMs,
+            headers,
+        });
 
         if (response.status === 401 && auth) {
             if (await refreshOnce()) {
                 const retryToken = (await config.tokens.get())?.accessToken;
-                response = await send(
-                    path,
+                response = await send(path, {
                     method,
                     body,
-                    retryToken ?? null,
+                    accessToken: retryToken ?? null,
                     timeoutMs,
-                );
+                    headers,
+                });
             }
             if (response.status === 401) {
                 await config.tokens.clear();

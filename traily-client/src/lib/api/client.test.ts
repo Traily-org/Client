@@ -162,6 +162,56 @@ describe("createApiClient", () => {
         expect(onSessionExpired).toHaveBeenCalledTimes(1);
     });
 
+    it("sends extra headers without letting them replace the Bearer", async () => {
+        const { client, fetchMock } = setup(
+            memoryTokens({ accessToken: "a1", refreshToken: "r1" }),
+        );
+        await client.request("/x", {
+            headers: { "X-Trace": "t1", authorization: "Bearer evil" },
+        });
+        const headers = fetchMock.mock.calls[0][1]?.headers as Record<
+            string,
+            string
+        >;
+        expect(headers["X-Trace"]).toBe("t1");
+        expect(headers.Authorization).toBe("Bearer a1");
+        expect(headers.authorization).toBeUndefined();
+    });
+
+    it("keeps extra headers on the retry after a refresh", async () => {
+        const { client, fetchMock } = setup(
+            memoryTokens({ accessToken: "old", refreshToken: "r1" }),
+            async (url, init) => {
+                if (String(url).endsWith("/auth/refresh")) {
+                    return json(200, {
+                        data: {
+                            tokens: {
+                                access_token: "new",
+                                refresh_token: "r2",
+                            },
+                        },
+                    });
+                }
+                return authHeader(init) === "Bearer new"
+                    ? json(200, { data: "ok" })
+                    : json(401);
+            },
+        );
+        await client.request("/x", { headers: { "X-Trace": "t1" } });
+        const calls = fetchMock.mock.calls;
+        const refresh = calls.find(([url]) =>
+            String(url).endsWith("/auth/refresh"),
+        );
+        const last = calls[calls.length - 1][1]?.headers as Record<
+            string,
+            string
+        >;
+        expect(last["X-Trace"]).toBe("t1");
+        expect(
+            (refresh?.[1]?.headers as Record<string, string>)["X-Trace"],
+        ).toBeUndefined();
+    });
+
     it("reads Retry-After on a 429", async () => {
         const { client } = setup(
             memoryTokens(),
