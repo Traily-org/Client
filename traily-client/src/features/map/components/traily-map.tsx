@@ -19,6 +19,7 @@ import {
 } from "react";
 import {
     PanResponder,
+    Platform,
     StyleSheet,
     useWindowDimensions,
     View,
@@ -334,7 +335,9 @@ export function TrailyMap({
     });
 
     const focusedTrail = trails.find((trail) => trail.id === focusedTrailId);
-    const ornamentBottom = insets.bottom + bottomOffset + 8;
+    // iOS places the logo and attribution from the map's safe area already.
+    const ornamentBottom =
+        (Platform.OS === "ios" ? 0 : insets.bottom) + bottomOffset + 8;
     // The rail moves the camera while the hike runs: no free panning,
     // turning or tilting meanwhile.
     const freeMap = !hikeCamera.railEnabled;

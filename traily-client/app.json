@@ -7,7 +7,13 @@
         "scheme": "trailyclient",
         "userInterfaceStyle": "automatic",
         "ios": {
-            "bundleIdentifier": "com.traily.app"
+            "bundleIdentifier": "com.traily.app",
+            "config": {
+                "usesNonExemptEncryption": false
+            },
+            "infoPlist": {
+                "NSLocationWhenInUseUsageDescription": "Traily utilise votre position pour vous situer sur la carte et suivre votre randonnée."
+            }
         },
         "android": {
             "package": "com.traily.app",

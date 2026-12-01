@@ -1,4 +1,5 @@
 import Mapbox, { type AtmosphereLayerStyle } from "@rnmapbox/maps";
+import { Platform } from "react-native";
 
 import type { MapMode } from "./map-styles";
 import {
@@ -72,8 +73,10 @@ export interface MapboxProfile {
     /** 3D terrain, with its sky, when the 3D switch is on too. */
     terrain: boolean;
     /**
-     * Most frames drawn per second. The default profile's 120 caps nothing
-     * in practice: the prop can't go back to unset once given.
+     * Most frames drawn per second. Android's 120 caps nothing in practice:
+     * the prop can't go back to unset once given. iOS takes it as the
+     * preferred rate too, not only the most: 120 would hold a ProMotion
+     * screen at 120 Hz while the map moves.
      */
     framesPerSecond: number;
     /**
@@ -91,7 +94,8 @@ export interface MapboxProfile {
  */
 const DEFAULT_PROFILE: MapboxProfile = {
     terrain: true,
-    framesPerSecond: 120,
+    // 60 on iOS: what an iPhone app draws at without opting into ProMotion.
+    framesPerSecond: Platform.OS === "ios" ? 60 : 120,
     // Steeper than MapLibre allowed (60°): the relief ahead rises against
     // the sky.
     followPitch: 72,
@@ -100,7 +104,7 @@ const DEFAULT_PROFILE: MapboxProfile = {
 
 /**
  * Battery saver: the relief base map, flat (no elevation tiles, no relief
- * to measure), a quarter of the frames, a lower tilt (fewer tiles up to
+ * to measure), 30 frames per second, a lower tilt (fewer tiles up to
  * the horizon), and rail moves sent less often.
  */
 const SAVER_PROFILE: MapboxProfile = {
