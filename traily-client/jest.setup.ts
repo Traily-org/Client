@@ -15,3 +15,16 @@ jest.mock("react-native-worklets", () =>
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 require("react-native-reanimated").setUpTests();
+
+jest.mock("@react-native-async-storage/async-storage", () =>
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    require("@react-native-async-storage/async-storage/jest/async-storage-mock"),
+);
+
+// A fake Mapbox token, read when the map modules load: the native maps
+// throw without one (a test removes it to check that).
+process.env.EXPO_PUBLIC_MAPBOX_TOKEN ??= "pk.test";
+
+// The phone's own power saver, off: jest-expo's automatic mock can't
+// subscribe to it.
+jest.mock("expo-battery", () => ({ useLowPowerMode: () => false }));

@@ -1,3 +1,5 @@
+import { mapOverlayColors } from "@/constants/theme-colors";
+
 /**
  * MapTiler API key (free tier: https://cloud.maptiler.com/account/keys/).
  * Restrict it to the app's origins/bundle IDs in the MapTiler dashboard —
@@ -25,19 +27,18 @@ export const MAP_ATTRIBUTIONS = [
     },
 ] as const;
 
-export type MapMode = "trail" | "satellite" | "satellite-relief" | "topo";
+/** Base map: relief (topographic) or satellite imagery. */
+export type MapMode = "topo" | "satellite";
 
 /**
- * MapTiler map IDs backing each mode. `outdoor-v2` already draws hiking
- * paths, contour lines and hillshade; `topo-v2` leans harder on relief;
- * `hybrid` is satellite imagery with labels and roads on top, which
- * `satellite-relief` shades by the terrain (see `addReliefShading`).
+ * MapTiler map IDs backing each mode on the web. `topo-v2` draws hiking
+ * paths, contour lines and hillshade; `hybrid` is satellite imagery with
+ * labels and roads on top, which `satellite` shades by the terrain (see
+ * `addReliefShading`).
  */
 const MAPTILER_MAP_IDS: Record<MapMode, string> = {
-    trail: "outdoor-v2",
-    satellite: "hybrid",
-    "satellite-relief": "hybrid",
     topo: "topo-v2",
+    satellite: "hybrid",
 };
 
 /**
@@ -59,19 +60,30 @@ export const ROUTE_COLOR = "#d1263f";
 
 // Brighter red on satellite imagery, where the darker one gets lost.
 const ROUTE_COLORS: Record<MapMode, string> = {
-    trail: ROUTE_COLOR,
-    satellite: "#ff3b30",
-    "satellite-relief": "#ff3b30",
     topo: ROUTE_COLOR,
+    satellite: "#ff3b30",
 };
 
-function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
+/** GeoJSON source of the route on the trail sheet's map. */
+export const ROUTE_SOURCE_ID = "route";
+
+/**
+ * Layers drawing a route on the trail sheet's map: a white casing under the
+ * line, in `color` (the mode's red by default).
+ */
+export function getRouteLayers(
+    mode: MapMode,
+    color = ROUTE_COLORS[mode],
+): TrailLayer[] {
     const layout = { "line-join": "round", "line-cap": "round" };
+    const lines = ["==", ["geometry-type"], "LineString"];
     return [
         {
             id: "route-casing",
             type: "line",
-            source: "route",
+            source: ROUTE_SOURCE_ID,
+            minzoom: 0,
+            filter: lines,
             layout,
             paint: {
                 "line-color": "#ffffff",
@@ -90,7 +102,9 @@ function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
         {
             id: "route-line",
             type: "line",
-            source: "route",
+            source: ROUTE_SOURCE_ID,
+            minzoom: 0,
+            filter: lines,
             layout,
             paint: {
                 "line-color": color,
@@ -108,7 +122,7 @@ function getRouteLayers(mode: MapMode, color = ROUTE_COLORS[mode]) {
     ];
 }
 
-/** Sources of the terrain cues in `satellite-relief` mode. */
+/** Sources of the terrain cues in `satellite` mode, on the web. */
 const RELIEF_SOURCE_ID = "traily-relief";
 const CONTOURS_SOURCE_ID = "traily-contours";
 
@@ -267,9 +281,7 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
             );
         }
         const style = (await response.json()) as StyleJSON;
-        return mode === "satellite-relief"
-            ? addReliefShading(style, key)
-            : style;
+        return mode === "satellite" ? addReliefShading(style, key) : style;
     });
     // Don't cache a failure — let the next mode switch retry.
     request.catch(() => styleCache.delete(mode));
@@ -278,15 +290,13 @@ function fetchMapTilerStyle(mode: MapMode): Promise<StyleJSON> {
 }
 
 /**
- * Resolves to a plain style spec object for the given mode: the MapTiler
- * style, with `route` appended on top as a GeoJSON source and its line
- * layers when given, in `routeColor` (the mode's red by default). Fetched
- * (rather than handing MapLibre the style URL) so the route can be part of
- * the style itself on both platforms. Not typed against either
- * `maplibre-gl`'s or `@maplibre/maplibre-react-native`'s
- * `StyleSpecification` (the two packages pin different, nominally
- * incompatible versions of `@maplibre/maplibre-gl-style-spec`) — cast to the
- * right one at each platform-specific call site.
+ * Resolves to a plain style spec object for the given mode, for the web
+ * map (`maplibre-gl`; the native maps draw Mapbox's styles, see
+ * `mapbox-style`): the MapTiler style, with `route` appended on top as a
+ * GeoJSON source and its line layers when given, in `routeColor` (the
+ * mode's red by default). Fetched (rather than handing the map the style
+ * URL) so the route can be part of the style itself. Loosely typed: cast to
+ * `maplibre-gl`'s `StyleSpecification` at the call site.
  */
 export async function getMapStyle(
     mode: MapMode,
@@ -306,7 +316,7 @@ export async function getMapStyle(
         ...style,
         sources: {
             ...style.sources,
-            route: {
+            [ROUTE_SOURCE_ID]: {
                 type: "geojson",
                 data: {
                     type: "Feature",
@@ -475,12 +485,15 @@ export const HIKE_SOURCE_ID = "hike";
 const WALKED_COLOR = "#9d9daa";
 /** The walker's own track: apart from every difficulty color. */
 const TRACK_COLOR = "#2f6fe0";
+/** Way back to the route: the off-trail banner's color. */
+const REJOIN_COLOR = mapOverlayColors.warning;
 
 /**
  * Layers drawing the hike source above the trails: the part of the route
  * already walked, as wide as the picked trail's line so it covers it
- * exactly, over the same white casing; then the walker's own track, a thin
- * line with a white edge, detours included.
+ * exactly, over the same white casing; off the route, dots leading back to
+ * it; then the walker's own track, a thin line with a white edge, detours
+ * included.
  */
 export function getHikeLayers(): TrailLayer[] {
     const layout = { "line-join": "round", "line-cap": "round" };
@@ -504,6 +517,29 @@ export function getHikeLayers(): TrailLayer[] {
                     16,
                     8,
                 ],
+            },
+        },
+        {
+            id: "hike-rejoin",
+            type: "line",
+            source: HIKE_SOURCE_ID,
+            minzoom: TRAIL_ROUTE_MIN_ZOOM,
+            filter: ["==", ["get", "kind"], "rejoin"],
+            layout,
+            paint: {
+                "line-color": REJOIN_COLOR,
+                "line-width": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    TRAIL_ROUTE_MIN_ZOOM,
+                    3,
+                    16,
+                    6,
+                ],
+                // Round caps turn zero-length dashes into dots, two line
+                // widths apart.
+                "line-dasharray": [0, 2],
             },
         },
         {
@@ -548,12 +584,4 @@ export function getHikeLayers(): TrailLayer[] {
             },
         },
     ];
-}
-
-/**
- * Data-source attributions for the credits screen. The map also shows
- * them on-screen (see MapLegalNotices), as MapTiler's terms require.
- */
-export function getAllAttributions(): string[] {
-    return MAP_ATTRIBUTIONS.map((attribution) => attribution.label);
 }

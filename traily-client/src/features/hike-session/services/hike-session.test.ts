@@ -1,5 +1,6 @@
 import {
     formatDistanceKm,
+    formatDirection,
     formatDistanceM,
     formatElapsed,
     getElapsedMs,
@@ -82,5 +83,12 @@ describe("hike metrics", () => {
         expect(formatDistanceKm(2.44)).toBe("2,4 km");
         expect(formatDistanceM(34.6)).toBe("35 m");
         expect(formatDistanceM(1240)).toBe("1,2 km");
+    });
+
+    it("names the closest compass point", () => {
+        expect(formatDirection(0)).toBe("au nord");
+        expect(formatDirection(50)).toBe("au nord-est");
+        expect(formatDirection(-90)).toBe("à l’ouest");
+        expect(formatDirection(350)).toBe("au nord");
     });
 });

@@ -31,12 +31,19 @@ import {
     ON_GLASS_MUTED,
 } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
+import {
+    type OfflineMapState,
+    openOfflineOffer,
+    useOfflineMapState,
+} from "@/features/map";
+import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 
 import { useHikeProgress, useHikeSession } from "../hooks/use-hike-session";
 import {
+    formatDirection,
     formatDistanceKm,
     formatDistanceM,
     formatElapsed,
@@ -44,10 +51,12 @@ import {
 import {
     clearHikeTrail,
     endHike,
+    muteOffTrailReminders,
     pauseHike,
     resumeHike,
 } from "../services/hike-session";
-import type { HikeStatus } from "../types";
+import { bearingBetween } from "../services/polyline";
+import type { HikeStatus, HikeTracking } from "../types";
 
 const EXPANDED_WIDTH = 270;
 const COMPACT_HEIGHT = 40;
@@ -99,6 +108,7 @@ export function HikeStatusCard() {
     const router = useRouter();
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
+    const offlineMapState = useOfflineMapState();
 
     const trail = session.trail;
     if (!trail) return null;
@@ -118,10 +128,17 @@ export function HikeStatusCard() {
         session.status !== "idle" && session.tracking.offTrail
             ? formatDistanceM(session.tracking.distanceToRouteM)
             : null;
+    const trailDirection = getTrailDirection(session.tracking);
+    const offlineMap = OFFLINE_MAP_TEXT[offlineMapState.status];
+    const offlinePercent =
+        offlineMapState.status === "downloading"
+            ? `${Math.floor(offlineMapState.percentage)} %`
+            : null;
 
     const summary =
         `Randonnée ${status.label.toLowerCase()}, ${time}, ${distance}` +
-        (offTrail ? `, hors tracé à ${offTrail}` : "");
+        (offTrail ? `, hors tracé à ${offTrail}` : "") +
+        (offlineMap ? `, ${offlineMap.label(offlineMapState)}` : "");
 
     // Expanded, the card is a plain glass pane rather than one big button:
     // its header collapses it and the actions are buttons of their own.
@@ -215,6 +232,30 @@ export function HikeStatusCard() {
                             Parcours : {formatDistanceKm(trail.distanceKm)} ·{" "}
                             {trail.elevationGainM} m D+
                         </Text>
+                        {offlineMap && (
+                            <View style={styles.offlineRow}>
+                                <Icon
+                                    ios={offlineMap.ios}
+                                    material={offlineMap.material}
+                                    size={13}
+                                    color={offlineMap.color}
+                                />
+                                <Text style={styles.note}>
+                                    {offlineMap.label(offlineMapState)}
+                                </Text>
+                            </View>
+                        )}
+                        {offlineMapState.status === "absent" && (
+                            <ActionButton
+                                label="Télécharger la carte hors ligne"
+                                onPress={() =>
+                                    openOfflineOffer({
+                                        id: trail.id,
+                                        name: trail.name,
+                                    })
+                                }
+                            />
+                        )}
 
                         {session.status !== "idle" &&
                             (confirmingEnd ? (
@@ -321,40 +362,156 @@ export function HikeStatusCard() {
                                 </Text>
                                 <Text style={styles.separator}>·</Text>
                                 <Text style={styles.distance}>{distance}</Text>
+                                {offlinePercent && (
+                                    <>
+                                        <Text style={styles.separator}>·</Text>
+                                        <Icon
+                                            ios="arrow.down.circle"
+                                            material="download"
+                                            size={14}
+                                            color={ON_GLASS_MUTED}
+                                        />
+                                        <Text style={styles.download}>
+                                            {offlinePercent}
+                                        </Text>
+                                    </>
+                                )}
                             </Animated.View>
                         </GlassButton>
                     </View>
                 )}
             </Animated.View>
-            {offTrail && <OffTrailBanner distance={offTrail} />}
+            {offTrail && (
+                <OffTrailBanner
+                    distance={offTrail}
+                    direction={trailDirection}
+                    muted={session.remindersMuted}
+                />
+            )}
         </>
     );
 }
 
+/** How the card tells where the trail's offline map is at, if anywhere. */
+const OFFLINE_MAP_TEXT: Record<
+    OfflineMapState["status"],
+    {
+        /** Given the state: the share done, the network waited for. */
+        label: (state: OfflineMapState) => string;
+        color: string;
+        ios: SFSymbol;
+        material: AndroidSymbol;
+    } | null
+> = {
+    idle: null,
+    absent: {
+        label: () => "Carte pas encore disponible hors ligne",
+        color: ON_GLASS_MUTED,
+        ios: "icloud.slash",
+        material: "cloud_off",
+    },
+    downloading: {
+        label: (state) =>
+            state.status === "downloading"
+                ? `Carte hors ligne : ${Math.floor(state.percentage)} %`
+                : "Carte hors ligne",
+        color: ON_GLASS_MUTED,
+        ios: "arrow.down.circle",
+        material: "download",
+    },
+    waiting: {
+        label: (state) =>
+            state.status === "waiting" && state.network === "wifi"
+                ? "Carte hors ligne : en attente du Wi-Fi"
+                : "Carte hors ligne : en attente du réseau",
+        color: ON_GLASS_MUTED,
+        ios: "wifi",
+        material: "wifi",
+    },
+    ready: {
+        label: () => "Carte disponible hors ligne",
+        color: mapOverlayColors.success,
+        ios: "checkmark.circle.fill",
+        material: "offline_pin",
+    },
+    failed: {
+        label: () => "Carte hors ligne indisponible",
+        color: WARNING,
+        ios: "exclamationmark.circle",
+        material: "error",
+    },
+};
+
+/** "au nord-est": where the way back to the route heads, if known. */
+function getTrailDirection(tracking: HikeTracking): string | null {
+    const { position, rejoinPoint } = tracking;
+    if (!position || !rejoinPoint) return null;
+    return formatDirection(bearingBetween(position, rejoinPoint));
+}
+
+interface OffTrailBannerProps {
+    /** "35 m" to the route. */
+    distance: string;
+    /** "au nord-est": where the route lies, if known. */
+    direction: string | null;
+    /** The reminders of this detour are off: no button to turn them off. */
+    muted: boolean;
+}
+
 /**
  * Under the card while the walker is away from the planned route, with how
- * far: it goes once they rejoin it.
+ * far and which way it lies, and a button turning off the reminders of a
+ * long detour: it goes once they rejoin it.
  */
-function OffTrailBanner({ distance }: { distance: string }) {
+function OffTrailBanner({ distance, direction, muted }: OffTrailBannerProps) {
+    const { pressed, pressHandlers } = usePressed();
+    const where = direction ? `, sentier ${direction}` : "";
     return (
         <Animated.View
             entering={FadeInUp.duration(RESIZE_MS)}
             exiting={FadeOut.duration(RESIZE_MS)}
             layout={RESIZE}
-            accessibilityRole="alert"
-            accessibilityLabel={`Hors tracé, à ${distance} du parcours`}
             style={styles.offTrail}
         >
-            <Icon
-                ios="exclamationmark.triangle.fill"
-                material="warning"
-                size={14}
-                color={WARNING}
-            />
-            <Text style={styles.offTrailText}>Hors tracé · {distance}</Text>
+            <View
+                accessible
+                accessibilityRole="alert"
+                accessibilityLabel={`Hors tracé, à ${distance} du parcours${where}`}
+                style={styles.offTrailInfo}
+            >
+                <Icon
+                    ios="exclamationmark.triangle.fill"
+                    material="warning"
+                    size={14}
+                    color={WARNING}
+                />
+                <Text style={styles.offTrailText}>
+                    Hors tracé · {distance}
+                    {direction && ` · sentier ${direction}`}
+                </Text>
+            </View>
+            {!muted && (
+                <Pressable
+                    onPress={muteOffTrailReminders}
+                    {...pressHandlers}
+                    accessibilityRole="button"
+                    accessibilityLabel="Ignorer"
+                    accessibilityHint="Coupe les rappels jusqu’au retour sur le tracé"
+                    hitSlop={OFF_TRAIL_BUTTON_SLOP}
+                    style={[
+                        styles.offTrailButton,
+                        pressed && styles.offTrailButtonPressed,
+                    ]}
+                >
+                    <Text style={styles.offTrailButtonLabel}>Ignorer</Text>
+                </Pressable>
+            )}
         </Animated.View>
     );
 }
+
+/** Reaches the 44 points of a touch target around the small button. */
+const OFF_TRAIL_BUTTON_SLOP = (MIN_TOUCH_TARGET - 24) / 2;
 
 /**
  * Thin ring in the hike's color that spreads out from the compact pill and
@@ -532,6 +689,13 @@ const styles = StyleSheet.create({
     },
     progress: { height: 4, borderRadius: 2 },
     note: { fontSize: 11, color: ON_GLASS_MUTED },
+    offlineRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+    download: {
+        fontSize: 13,
+        fontWeight: "600",
+        color: ON_GLASS_MUTED,
+        fontVariant: ["tabular-nums"],
+    },
     action: {
         alignItems: "center",
         justifyContent: "center",
@@ -564,21 +728,39 @@ const styles = StyleSheet.create({
     offTrail: {
         flexDirection: "row",
         alignItems: "center",
-        gap: 6,
+        gap: 10,
         marginTop: 8,
-        paddingHorizontal: 12,
-        paddingVertical: 6,
+        paddingLeft: 12,
+        paddingRight: 6,
+        paddingVertical: 4,
+        minHeight: 32,
         borderRadius: 14,
         backgroundColor: mapOverlayColors.surface,
         borderWidth: 1,
         borderColor: withAlpha(WARNING, 0.35),
     },
+    offTrailInfo: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 6,
+        flexShrink: 1,
+    },
     offTrailText: {
+        flexShrink: 1,
         fontSize: 13,
         fontWeight: "600",
         color: WARNING,
         fontVariant: ["tabular-nums"],
     },
+    offTrailButton: {
+        height: 24,
+        justifyContent: "center",
+        paddingHorizontal: 10,
+        borderRadius: 12,
+        backgroundColor: withAlpha(WARNING, 0.12),
+    },
+    offTrailButtonPressed: { backgroundColor: withAlpha(WARNING, 0.24) },
+    offTrailButtonLabel: { fontSize: 13, fontWeight: "600", color: WARNING },
     confirm: { gap: 8 },
     confirmText: { fontSize: 13, fontWeight: "600", color: ON_GLASS },
 });

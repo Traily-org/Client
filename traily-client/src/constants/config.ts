@@ -16,3 +16,8 @@ export const API_URL =
 export const API_TIMEOUT_MS = 15_000;
 /** Use in-memory fakes instead of the backend (no auth endpoints yet). */
 export const API_MOCK = process.env.EXPO_PUBLIC_API_MOCK === "true";
+/**
+ * Whether the app asks to sign in before the map. Set to false to open on
+ * the map without a session (e.g. to try the map without the backend).
+ */
+export const AUTH_REQUIRED = true;

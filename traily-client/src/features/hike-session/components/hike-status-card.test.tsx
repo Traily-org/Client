@@ -117,7 +117,9 @@ describe("HikeStatusCard", () => {
                 ),
             );
         });
-        expect(screen.getByText(/^Hors tracé · \d+ m$/)).toBeTruthy();
+        expect(
+            screen.getByText(/^Hors tracé · \d+ m · sentier (au|à l’)/),
+        ).toBeTruthy();
         expect(
             screen.getByRole("button", {
                 name: /hors tracé à \d+ m\. Afficher/,

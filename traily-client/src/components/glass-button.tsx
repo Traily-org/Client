@@ -27,6 +27,8 @@ export interface CornerRadii {
 
 interface GlassButtonProps {
     accessibilityLabel: string;
+    /** What pressing it does, read by the screen reader after the label. */
+    accessibilityHint?: string;
     /** One radius for every corner, or one per corner. */
     radius: number | CornerRadii;
     /** Size, padding and content alignment. */
@@ -38,6 +40,8 @@ interface GlassButtonProps {
     /** Colored glass, to make a primary action stand out. */
     tint?: ColorValue;
     onPress?: () => void;
+    /** A long press, instead of a press, with a stronger haptic tick. */
+    onLongPress?: () => void;
     children: ReactNode;
 }
 
@@ -57,6 +61,7 @@ function radiusStyle(radius: number | CornerRadii): ViewStyle {
  */
 export function GlassButton({
     accessibilityLabel,
+    accessibilityHint,
     radius,
     style,
     transformOrigin = "center",
@@ -64,6 +69,7 @@ export function GlassButton({
     haptic = Haptics.ImpactFeedbackStyle.Light,
     tint,
     onPress,
+    onLongPress,
     children,
 }: GlassButtonProps) {
     const pressed = useSharedValue(0);
@@ -81,6 +87,12 @@ export function GlassButton({
         pressed.set(withTiming(1, PRESS_IN));
     }
 
+    function handleLongPress() {
+        if (!onLongPress) return;
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        onLongPress();
+    }
+
     function handlePressOut() {
         pressed.set(withTiming(0, PRESS_OUT));
     }
@@ -90,8 +102,10 @@ export function GlassButton({
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
             onPress={onPress}
+            onLongPress={onLongPress ? handleLongPress : undefined}
             accessibilityRole="button"
             accessibilityLabel={accessibilityLabel}
+            accessibilityHint={accessibilityHint}
         >
             <Animated.View style={[style, { transformOrigin }, pressStyle]}>
                 <GlassSurface

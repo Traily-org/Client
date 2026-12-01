@@ -64,6 +64,11 @@ export interface TrailyMapProps {
     hike?: MapHike;
     /** The map was moved by hand while the camera followed the walker. */
     onStopFollowing?: () => void;
+    /**
+     * The camera was dragged off the route's rail, past its magnet: the
+     * map now moves freely (see `MapHike.onRail`).
+     */
+    onLeaveRail?: () => void;
 }
 
 /** Where the walker is, and the way they face. */
@@ -77,7 +82,7 @@ export interface MapHikePosition {
 /**
  * Hike shown on the home map. Running, the camera follows the walker: map
  * turned to their heading, tilted, the walker low on the screen to show the
- * way ahead, zoom kept between 14 and 18. Paused, it shows the whole route,
+ * way ahead, zoom kept between 11 and 18. Paused, it shows the whole route,
  * north up and flat, free to move.
  */
 export interface MapHike {
@@ -86,6 +91,19 @@ export interface MapHike {
     position: MapHikePosition;
     /** Part of the route already walked, drawn faded, start first. */
     walkedRoute: [number, number][];
+    /**
+     * Part of the route still ahead, from the walker's progress to the end:
+     * the camera keeps its next stretch on screen.
+     */
+    upcomingRoute: [number, number][];
+    /** The walker left the route: the camera faces their own heading. */
+    offTrail: boolean;
+    /**
+     * Off the route, the point to head back to on it: a dotted line leads
+     * there from the walker, and the camera keeps it on screen as far as
+     * it can. Null on the route.
+     */
+    rejoin: [number, number] | null;
     /**
      * The walker's own track, as the GPS recorded it, detours included:
      * a thin line over the route, start first.
@@ -97,6 +115,13 @@ export interface MapHike {
      * `onStopFollowing` fires, back on to recenter.
      */
     following: boolean;
+    /**
+     * While running, dragging the map moves the camera on the route's
+     * magnetic rail (on maps that have one). Dragged off past the magnet,
+     * the map moves freely: turn it off when `onLeaveRail` fires, back on
+     * to put the camera back on the rail where it is closest.
+     */
+    onRail: boolean;
 }
 
 /** Photo thumbnail pinned on the map, e.g. a point of interest. */

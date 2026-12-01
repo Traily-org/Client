@@ -73,12 +73,21 @@ describe("hike tracking", () => {
         tracking = walk(away.slice(OFF_TRAIL_FIXES - 1), tracking, 40);
         expect(tracking.offTrail).toBe(true);
         expect(tracking.distanceToRouteM).toBeCloseTo(35, 0);
+        // Off since the fix that tipped it, heading back to the closest
+        // point of the route.
+        expect(tracking.offTrailSince).toBe(40_000);
+        expect(tracking.rejoinPoint?.[0]).toBeCloseTo(START[0]);
+        expect(tracking.rejoinPoint?.[1]).toBeCloseTo(at(60)[1], 4);
+        tracking = walk([at(70, 35)], tracking, 60);
+        expect(tracking.offTrailSince).toBe(40_000);
 
         const back = [at(70, 5), at(80), at(90)];
         tracking = walk(back.slice(0, BACK_ON_TRAIL_FIXES - 1), tracking, 80);
         expect(tracking.offTrail).toBe(true);
         tracking = walk(back.slice(BACK_ON_TRAIL_FIXES - 1), tracking, 100);
         expect(tracking.offTrail).toBe(false);
+        expect(tracking.rejoinPoint).toBeNull();
+        expect(tracking.offTrailSince).toBeNull();
     });
 
     it("ignores one stray fix past the threshold", () => {
@@ -95,6 +104,9 @@ describe("hike tracking", () => {
         tracking = walk(detour, tracking, 30);
         expect(tracking.offTrail).toBe(true);
         expect(tracking.progressM).toBeCloseTo(60, 0);
+        // The way back leads to the route beside the walker, past the
+        // blocked bit.
+        expect(tracking.rejoinPoint?.[1]).toBeCloseTo(at(380)[1], 4);
         tracking = walk([at(400), at(410), at(420)], tracking, 120);
         expect(tracking.offTrail).toBe(false);
         expect(tracking.progressM).toBeCloseTo(420, 0);

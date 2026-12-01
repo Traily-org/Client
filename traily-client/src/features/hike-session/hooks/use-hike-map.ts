@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { MapHike } from "@/features/map";
+import { type MapHike, useOfflineTrailMap } from "@/features/map";
 
 import { useHikeSession } from "./use-hike-session";
 import { useOffTrailFeedback } from "./use-off-trail-feedback";
@@ -12,24 +12,36 @@ import type { LngLat } from "../types";
  * Hike in progress as the home map shows it: the walker, their own track,
  * the part of the planned route behind them, and whether the camera
  * follows them. Following stops when the map is moved by hand and comes
- * back with `recenter`, or each time the hike starts or resumes. Feeds the
+ * back with `recenter`, or each time the hike starts or resumes. Dragging
+ * the map moves the camera on the route's rail until dragged off it; it
+ * then stays free until `rejoinRail` (or `recenter`). Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
- * leaves or rejoins the route.
+ * leaves or rejoins the route, and now and then on a long detour. Keeps
+ * offers to keep the map along the picked trail for offline use.
  */
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
     const running = session.status === "running";
     const active = session.status !== "idle";
     const [following, setFollowing] = useState(true);
+    const [onRail, setOnRail] = useState(true);
     const [wasRunning, setWasRunning] = useState(running);
     if (running !== wasRunning) {
         setWasRunning(running);
-        if (running) setFollowing(true);
+        if (running) {
+            setFollowing(true);
+            setOnRail(true);
+        }
     }
 
     useSimulatedLocation(session.status, route);
+    useOfflineTrailMap(
+        session.trail && route && route.length >= 2
+            ? { id: session.trail.id, name: session.trail.name, route }
+            : null,
+    );
     const tracking = session.tracking;
-    useOffTrailFeedback(active ? tracking.offTrail : null);
+    useOffTrailFeedback(active ? tracking : null, session.remindersMuted);
 
     let hike: MapHike | undefined;
     if (active && session.trail && route && route.length >= 2) {
@@ -43,17 +55,32 @@ export function useHikeMap(route: LngLat[] | undefined) {
                 heading: tracking.position ? tracking.heading : start.heading,
             },
             walkedRoute: sliceLine(line, 0, tracking.progressM),
+            upcomingRoute: sliceLine(line, tracking.progressM, line.length),
+            offTrail: tracking.offTrail,
+            rejoin: tracking.offTrail ? tracking.rejoinPoint : null,
             track: tracking.track,
             paused: session.status === "paused",
             following,
+            onRail,
         };
     }
 
+    const canRecenter = hike !== undefined && running && !following;
     return {
         hike,
         /** Following stopped while running: show the recenter button. */
-        canRecenter: hike !== undefined && running && !following,
+        canRecenter,
+        /**
+         * The camera was dragged off the route's rail: show the button
+         * that puts it back on.
+         */
+        canRejoinRail: canRecenter && !onRail,
         stopFollowing: () => setFollowing(false),
-        recenter: () => setFollowing(true),
+        recenter: () => {
+            setFollowing(true);
+            setOnRail(true);
+        },
+        leaveRail: () => setOnRail(false),
+        rejoinRail: () => setOnRail(true),
     };
 }
