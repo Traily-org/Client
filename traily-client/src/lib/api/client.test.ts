@@ -343,6 +343,27 @@ describe("createApiClient", () => {
         });
     });
 
+    it("ends the session as before when the new tokens cannot be stored", async () => {
+        const tokens = memoryTokens({ accessToken: "old", refreshToken: "r1" });
+        tokens.set = async () => {
+            throw new Error("secure store unavailable");
+        };
+        const { client, onSessionExpired } = setup(tokens, async (url) =>
+            String(url).endsWith("/auth/refresh")
+                ? json(200, {
+                      data: {
+                          tokens: { access_token: "new", refresh_token: "r2" },
+                      },
+                  })
+                : json(401),
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 401,
+        });
+        expect(tokens.value).toBeNull();
+        expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    });
+
     it("retries without refreshing when another request already renewed the token", async () => {
         const tokens = memoryTokens({ accessToken: "old", refreshToken: "r1" });
         const { client, fetchMock, onSessionExpired } = setup(

@@ -531,8 +531,7 @@ export interface components {
         };
         RequestPhotoUploadRequest: {
             /** @enum {string} */
-            content_type:
-                "image/jpeg" | "image/png" | "image/webp" | "image/heic";
+            content_type: "image/jpeg" | "image/png" | "image/webp" | "image/heic";
             /** @description Exact size of the file. The upload URL only accepts this size. */
             size_bytes: number;
         };
@@ -621,12 +620,7 @@ export interface components {
             /** @description How to observe the species without harming it. */
             ethical_advice: string | null;
             /** @enum {string} */
-            protection_level:
-                | "none"
-                | "concern"
-                | "vulnerable"
-                | "endangered"
-                | "strictly_protected";
+            protection_level: "none" | "concern" | "vulnerable" | "endangered" | "strictly_protected";
             /** @enum {string} */
             rarity: "common" | "uncommon" | "rare" | "legendary";
             /** @description Months (1 to 12) the species can be observed in. Empty when unknown. */
@@ -715,17 +709,7 @@ export interface components {
             created_at: string;
         };
         /** @enum {string} */
-        ErrorCode:
-            | "VALIDATION_ERROR"
-            | "UNAUTHORIZED"
-            | "FORBIDDEN"
-            | "NOT_FOUND"
-            | "METHOD_NOT_ALLOWED"
-            | "CONFLICT"
-            | "ACCOUNT_BANNED"
-            | "RATE_LIMITED"
-            | "PAYLOAD_TOO_LARGE"
-            | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_ERROR" | "UNAUTHORIZED" | "FORBIDDEN" | "NOT_FOUND" | "METHOD_NOT_ALLOWED" | "CONFLICT" | "ACCOUNT_BANNED" | "RATE_LIMITED" | "PAYLOAD_TOO_LARGE" | "INTERNAL_ERROR";
         ErrorEnvelope: {
             error: {
                 code: components["schemas"]["ErrorCode"];

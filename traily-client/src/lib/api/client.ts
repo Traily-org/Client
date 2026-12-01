@@ -34,9 +34,8 @@ export interface RequestOptions {
     timeoutMs?: number;
     /**
      * Extra headers. They can never replace `Authorization`. On the web build
-     * the backend's CORS only allows `Authorization` and `Content-Type`: allow
-     * a new header there first, or the browser blocks the request. Native
-     * builds are not affected.
+     * the browser blocks any header the backend's CORS does not allow: check
+     * the backend before adding one. Native builds are not affected.
      */
     headers?: Record<string, string>;
 }
@@ -170,12 +169,19 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
                 return { kind: "unavailable", error: err };
             throw err;
         }
-        const body = await readJson(response);
-        if (response.ok) {
-            const next = readTokens(isRecord(body) ? body.data : undefined);
-            if (!next) return { kind: "rejected" };
-            await config.tokens.set(next);
-            return { kind: "refreshed" };
+        let body: unknown;
+        try {
+            body = await readJson(response);
+            if (response.ok) {
+                const next = readTokens(isRecord(body) ? body.data : undefined);
+                if (!next) return { kind: "rejected" };
+                await config.tokens.set(next);
+                return { kind: "refreshed" };
+            }
+        } catch {
+            // Unreadable body or tokens that cannot be stored: end the
+            // session, as before, rather than keep a rotated refresh token.
+            return { kind: "rejected" };
         }
         if (response.status === 429 || response.status >= 500) {
             return {

@@ -6,7 +6,7 @@ Client HTTP de l'API Go, partagé par toutes les features (TRA-129, complété p
 
 - Base `EXPO_PUBLIC_API_URL`, timeout `API_TIMEOUT_MS` (15 s) surchargeable par requête (`timeoutMs`).
 - Décode l'enveloppe : `{ data }` est renvoyé, `{ error: { code, message } }` devient une `ApiError`.
-- Injecte `Authorization: Bearer <access token>` (sauf `auth: false`). `headers` ajoute des en-têtes, sans jamais remplacer `Authorization`. Sur le build web, le CORS du backend n'autorise que `Authorization` et `Content-Type` (et expose `Retry-After`) : un nouvel en-tête doit d'abord y être autorisé.
+- Injecte `Authorization: Bearer <access token>` (sauf `auth: false`). `headers` ajoute des en-têtes, sans jamais remplacer `Authorization`. Sur le build web, le navigateur bloque tout en-tête que le CORS du backend n'autorise pas : vérifier côté backend avant d'en ajouter un.
 - Ne journalise rien. Aucun token ne doit apparaître dans un log ni dans un message d'erreur (`no-token-leak.test.ts`).
 
 ## Erreurs (`errors.ts`)
@@ -38,5 +38,5 @@ Un nouveau service suit le même modèle. Les tests utilisent `createXApi(fauxCl
 
 ## Types de l'OpenAPI
 
-- `schema.gen.ts` est généré depuis l'OpenAPI du backend (`internal/adapters/http/openapi.yaml` du repo `backend`, ou `GET /api/v1/openapi.yaml` d'un backend lancé) : `pnpm api:types <chemin-ou-url>`. Ne pas le modifier à la main ; il est exclu de Prettier et d'ESLint.
+- `schema.gen.ts` est généré depuis l'OpenAPI du backend (le fichier OpenAPI du repo `backend`, aussi servi par l'API sur `GET /api/v1/openapi.yaml`) : `pnpm api:types <chemin-ou-url>`. Ne pas le modifier à la main ; il est exclu de Prettier et d'ESLint.
 - Les DTO restent écrits à la main. `contract.ts` et les fichiers `*.contract.ts` des features vérifient au typecheck que chaque schéma de l'API reste compatible avec son DTO. Après une régénération, `pnpm typecheck` signale toute dérive : corriger le DTO et son mapper, jamais le fichier généré.
