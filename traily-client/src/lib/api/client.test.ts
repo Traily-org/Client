@@ -4,6 +4,7 @@ import {
     type Tokens,
     type TokenStore,
 } from "./client";
+import { createSessionTokenStore } from "./session-tokens";
 
 function memoryTokens(initial: Tokens | null = null): TokenStore & {
     value: Tokens | null;
@@ -31,14 +32,15 @@ function json(status: number, body?: unknown): Response {
 function setup(tokens = memoryTokens(), handler?: typeof fetch) {
     const fetchMock = jest.fn(handler ?? (async () => json(200, { data: 1 })));
     const onSessionExpired = jest.fn();
+    const session = createSessionTokenStore(tokens);
     const client = createApiClient({
         baseUrl: "https://api.test/api/v1",
         timeoutMs: 50,
-        tokens,
+        tokens: session,
         onSessionExpired,
         fetch: fetchMock as typeof fetch,
     });
-    return { client, fetchMock, onSessionExpired, tokens };
+    return { client, fetchMock, onSessionExpired, tokens, session };
 }
 
 function authHeader(init: RequestInit | undefined): string | undefined {
@@ -198,5 +200,127 @@ describe("createApiClient", () => {
         await expect(client.request("/x", { timeoutMs: 200 })).resolves.toBe(
             "slow",
         );
+    });
+
+    it.each([
+        ["offline", () => Promise.reject(new TypeError("Network failed"))],
+        ["rate limited", async () => json(429)],
+        ["down", async () => json(503)],
+    ])(
+        "keeps the tokens when the refresh fails because the server is %s",
+        async (_case, refreshAnswer) => {
+            const { client, tokens, onSessionExpired } = setup(
+                memoryTokens({ accessToken: "old", refreshToken: "r1" }),
+                async (url) =>
+                    String(url).endsWith("/auth/refresh")
+                        ? refreshAnswer()
+                        : json(401),
+            );
+            const error = await client.request("/x").catch((e: unknown) => e);
+            expect(error).toBeInstanceOf(ApiError);
+            expect(error).not.toMatchObject({ status: 401 });
+            expect(tokens.value).toEqual({
+                accessToken: "old",
+                refreshToken: "r1",
+            });
+            expect(onSessionExpired).not.toHaveBeenCalled();
+        },
+    );
+
+    it("drops a refresh that ends after a sign out", async () => {
+        let answerRefresh = () => {};
+        let refreshStarted = () => {};
+        const started = new Promise<void>((r) => (refreshStarted = r));
+        const { client, tokens, session } = setup(
+            memoryTokens({ accessToken: "old", refreshToken: "r1" }),
+            async (url, init) => {
+                if (!String(url).endsWith("/auth/refresh")) {
+                    return authHeader(init) === "Bearer new"
+                        ? json(200, { data: "ok" })
+                        : json(401);
+                }
+                refreshStarted();
+                await new Promise<void>((r) => (answerRefresh = r));
+                return json(200, {
+                    data: {
+                        tokens: { access_token: "new", refresh_token: "r2" },
+                    },
+                });
+            },
+        );
+        const pending = client.request("/x", { timeoutMs: 1000 });
+        await started;
+        await session.clear();
+        answerRefresh();
+        await pending.catch(() => {});
+        expect(tokens.value).toBeNull();
+    });
+
+    it("never clears a session started after the request", async () => {
+        let answer = () => {};
+        let requestSent = () => {};
+        const sent = new Promise<void>((r) => (requestSent = r));
+        const { client, tokens, session, onSessionExpired } = setup(
+            memoryTokens({ accessToken: "old", refreshToken: "r1" }),
+            async (url) => {
+                if (String(url).endsWith("/auth/refresh")) return json(401);
+                requestSent();
+                await new Promise<void>((r) => (answer = r));
+                return json(401);
+            },
+        );
+        const pending = client.request("/x", { timeoutMs: 1000 });
+        await sent;
+        await session.set({ accessToken: "a2", refreshToken: "r2" });
+        answer();
+        await pending.catch(() => {});
+        expect(tokens.value).toEqual({ accessToken: "a2", refreshToken: "r2" });
+        expect(onSessionExpired).not.toHaveBeenCalled();
+    });
+
+    it("times out when the body never arrives", async () => {
+        const { client } = setup(
+            memoryTokens(),
+            async () =>
+                ({
+                    status: 200,
+                    ok: true,
+                    text: () => new Promise<string>(() => {}),
+                }) as unknown as Response,
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            code: "timeout",
+        });
+    });
+
+    it("maps a connection lost while reading the body to network_error", async () => {
+        const { client } = setup(
+            memoryTokens(),
+            async () =>
+                ({
+                    status: 200,
+                    ok: true,
+                    text: () =>
+                        Promise.reject(new TypeError("connection lost")),
+                }) as unknown as Response,
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 0,
+            code: "network_error",
+        });
+    });
+
+    it("ends the session even when the tokens cannot be cleared", async () => {
+        const tokens = memoryTokens({ accessToken: "old", refreshToken: "r1" });
+        tokens.clear = async () => {
+            throw new Error("keychain unavailable");
+        };
+        const { client, onSessionExpired } = setup(tokens, async () =>
+            json(401, { error: { code: "UNAUTHORIZED", message: "no" } }),
+        );
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 401,
+        });
+        expect(onSessionExpired).toHaveBeenCalledTimes(1);
     });
 });

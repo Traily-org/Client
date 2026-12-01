@@ -17,7 +17,7 @@ export interface AuthResult {
     refreshToken: string;
 }
 
-/** Contract shared by the HTTP implementation and the mock. */
+/** What the session needs from the auth endpoints. */
 export interface AuthApi {
     login(input: LoginInput): Promise<AuthResult>;
     register(input: RegisterInput): Promise<AuthResult>;

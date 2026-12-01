@@ -66,7 +66,7 @@ src/
 
 - `src/lib/api/` : client `fetch` (base `EXPO_PUBLIC_API_URL`, timeout), décodage de l'enveloppe `{ data } | { error: { code, message } }` en erreurs typées, injection du Bearer, refresh sur 401 avec mise en file des requêtes concurrentes, aucun token dans les logs.
 - DTO et mappers DTO → domaine, testés à 100 % comme le demande le Quality Plan.
-- **Mode mock** derrière la même interface de service (ex. `EXPO_PUBLIC_API_MOCK=true`), pour développer sans backend.
+- ~~**Mode mock** derrière la même interface de service (ex. `EXPO_PUBLIC_API_MOCK=true`), pour développer sans backend.~~ Retiré par TRA-151 : l'auth et les photos appellent toujours l'API. Seules les traces restent fictives (`trails-service`) en attendant la recherche de traces (TRA-82).
 - Dès que le backend publie un OpenAPI (Story 8.1), générer les types au lieu de les écrire à la main.
 
 ### 1.5 Session et état
@@ -155,7 +155,7 @@ Format LINEAR_GUIDE : titre « verbe + sujet », labels Type + Domaine, priorit�
 | Documenter l'architecture front dans le Quality Plan        | Docs · Frontend    | Lucas            |
 | Mettre en place la navigation et les routes protégées       | Feature · Frontend | Lucas            |
 | Exposer les tokens du thème à Tailwind                      | Feature · Frontend | Lucas            |
-| Créer le client API typé avec mode mock                     | Feature · Frontend | à définir        |
+| Créer le client API typé (mode mock retiré par TRA-151)     | Feature · Frontend | à définir        |
 | Gérer la session utilisateur                                | Feature · Frontend | à définir        |
 | Choisir et configurer le lanceur de tests front             | Chore · Frontend   | à définir        |
 | Configurer les builds EAS                                   | Chore · Infra      | Florian          |
