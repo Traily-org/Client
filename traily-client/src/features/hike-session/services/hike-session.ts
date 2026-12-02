@@ -2,8 +2,8 @@ import type { HikeSession, HikeTrail, LngLat, LocationFix } from "../types";
 import { getElapsedMs } from "./hike-metrics";
 import { addFix, NO_TRACKING } from "./hike-tracking";
 
-// Current hike, shared by the map overlay and the hike controls. In memory
-// only until the app has a persisted store: a relaunch loses the hike.
+// Current hike, shared by the map overlay and the hike controls. Saved on the
+// phone as it goes by hike-persistence, which brings it back at launch.
 const IDLE: HikeSession = {
     trail: null,
     status: "idle",
@@ -97,4 +97,10 @@ export function resumeHike(now = Date.now()) {
 /** Ends the hike and forgets its trail. */
 export function endHike() {
     update(IDLE);
+}
+
+/** Puts a saved hike back at launch. Ignored once a trail is picked. */
+export function restoreHike(saved: HikeSession) {
+    if (session.trail) return;
+    update(saved);
 }

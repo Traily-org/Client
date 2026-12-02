@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
+import { useEffect } from "react";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
+import { startHikePersistence } from "@/features/hike-session";
 import { usePhotoSync } from "@/features/photo-outbox";
 import { useSyncTriggers } from "@/lib/sync";
 import { useSessionStore } from "@/store/session";
@@ -14,9 +16,18 @@ function settingsModal(title: string) {
     };
 }
 
+/** Brings back what the phone kept of the account, then keeps it up to date. */
+function useOfflineData(userId: string | null) {
+    useEffect(() => {
+        const hike = startHikePersistence(userId ?? "anonymous");
+        return () => void hike.stop();
+    }, [userId]);
+}
+
 // Presentation of each screen, as decided in TRA-119 / TRA-123.
 export default function AppLayout() {
     const userId = useSessionStore((s) => s.user?.id ?? null);
+    useOfflineData(userId);
     // Before the triggers: the queue must know how to send the photos.
     usePhotoSync(userId);
     useSyncTriggers(userId);
