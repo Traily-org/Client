@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
+import { useSyncTriggers } from "@/lib/sync";
+import { useSessionStore } from "@/store/session";
 
 /** Screens opened from the settings: a modal with a "Fermer" button. */
 function settingsModal(title: string) {
@@ -13,6 +15,9 @@ function settingsModal(title: string) {
 
 // Presentation of each screen, as decided in TRA-119 / TRA-123.
 export default function AppLayout() {
+    const userId = useSessionStore((s) => s.user?.id ?? null);
+    useSyncTriggers(userId);
+
     return (
         <Stack screenOptions={{ headerShown: true }}>
             <Stack.Screen name="index" options={{ headerShown: false }} />
