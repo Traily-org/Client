@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
+import { SHEET_TOP_RADIUS } from "@/features/trails";
 
 /** Screens opened from the settings: a modal with a "Fermer" button. */
 function settingsModal(title: string) {
@@ -18,12 +19,13 @@ export default function AppLayout() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             {/* Trail sheet reached from outside the search (history, deep
                 links); the search raises its own panel. Draws its own header
-                (favorite, close). */}
+                (favorite, close) and grabber, as that panel: the native
+                grabber doesn't show on Android. */}
             <Stack.Screen
                 name="trail/[trailId]"
                 options={{
                     presentation: "formSheet",
-                    sheetGrabberVisible: true,
+                    sheetCornerRadius: SHEET_TOP_RADIUS,
                     headerShown: false,
                 }}
             />
