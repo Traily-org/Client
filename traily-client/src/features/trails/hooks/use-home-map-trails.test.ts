@@ -59,6 +59,40 @@ describe("useHomeMapTrails", () => {
         expect(result.current.previewTrailId).toBeUndefined();
     });
 
+    it("swipes from a touched trail to the nearest ones and back", () => {
+        const { result } = renderHook(() =>
+            useHomeMapTrails({ zoomFocus: true }),
+        );
+        act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 9 }));
+        act(() => result.current.focusTrail("semnoz"));
+        // A touched trail is framed by the map itself.
+        expect(result.current.framedTrailId).toBeUndefined();
+        const order = result.current.previewOrder;
+        expect(order[0]).toBe("semnoz");
+        expect(order.length).toBeGreaterThan(2);
+
+        act(() => result.current.showNeighbor(1));
+        expect(result.current.previewTrailId).toBe(order[1]);
+        expect(result.current.framedTrailId).toBe(order[1]);
+        act(() => result.current.showNeighbor(1));
+        expect(result.current.previewTrailId).toBe(order[2]);
+        // The order holds while swiping, even when the map loads more trails.
+        act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 12 }));
+        expect(result.current.previewOrder).toEqual(order);
+
+        // Back the same way, to the trail the swipes started from.
+        act(() => result.current.showNeighbor(-1));
+        act(() => result.current.showNeighbor(-1));
+        expect(result.current.previewTrailId).toBe("semnoz");
+        // Nothing before the first trail.
+        act(() => result.current.showNeighbor(-1));
+        expect(result.current.previewTrailId).toBe("semnoz");
+
+        act(() => result.current.closeFocus());
+        expect(result.current.previewTrailId).toBeUndefined();
+        expect(result.current.framedTrailId).toBeUndefined();
+    });
+
     it("focuses the only trail left in the middle when zooming in on it", () => {
         const { result } = renderHook(() =>
             useHomeMapTrails({ zoomFocus: true }),

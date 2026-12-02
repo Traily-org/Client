@@ -1,5 +1,12 @@
 import { Image } from "expo-image";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+    type AccessibilityActionEvent,
+    type AccessibilityActionInfo,
+    Pressable,
+    StyleSheet,
+    Text,
+    View,
+} from "react-native";
 import Animated, {
     useAnimatedStyle,
     useSharedValue,
@@ -19,13 +26,21 @@ import { TrailSketch } from "./trail-sketch";
 interface TrailCardProps {
     trail: Trail;
     onPress: () => void;
+    /** Screen reader actions besides opening, e.g. the preview's swipes. */
+    accessibilityActions?: AccessibilityActionInfo[];
+    onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
 }
 
 /**
  * Horizontal trail card: cover on the left, name and key figures in the
  * middle, a sketch of the route on the right.
  */
-export function TrailCard({ trail, onPress }: TrailCardProps) {
+export function TrailCard({
+    trail,
+    onPress,
+    accessibilityActions,
+    onAccessibilityAction,
+}: TrailCardProps) {
     const pressed = useSharedValue(0);
     const pressStyle = useAnimatedStyle(() => ({
         transform: [{ scale: 1 - 0.02 * pressed.get() }],
@@ -40,6 +55,8 @@ export function TrailCard({ trail, onPress }: TrailCardProps) {
             onPressOut={() => pressed.set(withTiming(0, PRESS_OUT))}
             accessibilityRole="button"
             accessibilityLabel={trail.name}
+            accessibilityActions={accessibilityActions}
+            onAccessibilityAction={onAccessibilityAction}
         >
             <Animated.View
                 style={[

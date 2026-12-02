@@ -5,6 +5,7 @@ import {
     dismissFocus,
     focusAfterViewport,
     focusByPress,
+    focusBySwipe,
     NO_FOCUS,
     pickZoomFocus,
     ZOOM_FOCUS_KEEP_ZOOM,
@@ -115,6 +116,12 @@ describe("focusAfterViewport", () => {
         expect(focusAfterViewport(pressed, screen(5, 10, 9), TRAILS)).toBe(
             pressed,
         );
+    });
+
+    it("keeps a swipe focus when zooming onto another trail", () => {
+        const swiped = focusBySwipe("north");
+        const tall = { bounds: [3, -9, 7, 10.5] as Bounds, zoom: IN };
+        expect(focusAfterViewport(swiped, tall, TRAILS)).toBe(swiped);
     });
 
     it("switches the zoom focus to the next trail zoomed in on", () => {

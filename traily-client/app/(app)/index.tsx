@@ -83,7 +83,7 @@ export default function MapScreen() {
                 trails={mapTrails.trails}
                 highlightedTrailId={hike.trail?.id}
                 focusedTrailId={mapTrails.focusedTrailId}
-                framedTrailId={hike.trail?.id}
+                framedTrailId={mapTrails.framedTrailId}
                 pins={mapTrails.pins}
                 onPressPin={mapTrails.viewPin}
                 onViewportChange={mapTrails.updateViewport}
@@ -106,8 +106,10 @@ export default function MapScreen() {
             />
             <TrailPreview
                 trailId={mapTrails.previewTrailId}
+                order={mapTrails.previewOrder}
                 cornerButtonSize={cornerButtonSize}
                 onOpen={openTrail}
+                onSwipe={mapTrails.showNeighbor}
                 onClose={mapTrails.closeFocus}
             />
             <MapControls
