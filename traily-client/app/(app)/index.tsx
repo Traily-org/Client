@@ -2,6 +2,7 @@ import { type ErrorBoundaryProps, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { PhotoViewer } from "@/components/photo-viewer";
+import { SyncBanner } from "@/components/sync-banner";
 
 import {
     HikeActionBar,
@@ -111,7 +112,12 @@ export default function MapScreen() {
                 onClose={mapTrails.closeFocus}
             />
             <MapControls
-                belowSearch={<HikeStatusCard />}
+                belowSearch={
+                    <>
+                        <SyncBanner />
+                        <HikeStatusCard />
+                    </>
+                }
                 renderSearchResults={({
                     query,
                     closeSearch,
