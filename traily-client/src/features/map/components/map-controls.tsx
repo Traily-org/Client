@@ -29,6 +29,15 @@ const SETTINGS_SIZE = 44;
 const TOP_BAR_GAP = 10;
 const TOP_BAR_MARGIN = 12;
 
+/**
+ * Where the room below the search bar starts, from the top of the screen:
+ * for what sits under the top bar, e.g. the hike card or the compass.
+ */
+export function useBelowTopBar(): number {
+    const insets = useSafeAreaInsets();
+    return insets.top + TOP_BAR_MARGIN + SEARCH_HEIGHT + TOP_BAR_GAP;
+}
+
 /** What the search results need to know about the search. */
 export interface SearchResultsContext {
     query: string;

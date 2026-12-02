@@ -1,3 +1,5 @@
+import type { SharedValue } from "react-native-reanimated";
+
 import type { Viewport } from "@/utils/bounds";
 
 /**
@@ -69,6 +71,17 @@ export interface TrailyMapProps {
      * map now moves freely (see `MapHike.onRail`).
      */
     onLeaveRail?: () => void;
+    /**
+     * Written with the map's bearing (degrees clockwise from north) each
+     * time the camera turns, without a render: e.g. for a compass.
+     */
+    bearing?: SharedValue<number>;
+    /**
+     * Bumped to turn the map north up, keeping where it looks, how close
+     * and how tilted: the compass outside a running hike, whose camera
+     * turns the map itself.
+     */
+    northRequest?: number;
 }
 
 /** Where the walker is, and the way they face. */
@@ -122,7 +135,15 @@ export interface MapHike {
      * to put the camera back on the rail where it is closest.
      */
     onRail: boolean;
+    /**
+     * How the camera turns the map while it follows or rides the rail:
+     * towards the way ahead, or north up.
+     */
+    orientation: HikeOrientation;
 }
+
+/** Map turned towards the way ahead, or north up. */
+export type HikeOrientation = "heading" | "north";
 
 /** Photo thumbnail pinned on the map, e.g. a point of interest. */
 export interface PhotoPin {

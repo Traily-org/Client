@@ -116,6 +116,8 @@ export function TrailyMap({
     onViewportChange,
     hike,
     onStopFollowing,
+    bearing,
+    northRequest = 0,
 }: TrailyMapProps) {
     const insets = useSafeAreaInsets();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -181,6 +183,9 @@ export function TrailyMap({
     const handleMoveEnd = useEffectEvent((zoom: number, byHand: boolean) => {
         hikeCamera.handleMoveEnd(zoom, byHand);
     });
+    const handleRotate = useEffectEvent((degrees: number) => {
+        bearing?.set(degrees);
+    });
 
     useEffect(() => {
         setupMapLibreForWeb();
@@ -218,6 +223,7 @@ export function TrailyMap({
         map.on("movestart", (event) =>
             handleMoveStart(event.originalEvent !== undefined),
         );
+        map.on("rotate", () => handleRotate(map.getBearing()));
 
         map.on("click", (event) => {
             // A pin handles its own touch.
@@ -324,6 +330,16 @@ export function TrailyMap({
     useEffect(() => {
         if (framedTrailId) frameTrail(framedTrailId);
     }, [framedTrailId]);
+
+    // The compass: north up, the camera staying where it is. A running
+    // hike's camera turns the map itself.
+    const faceNorth = useEffectEvent(() => {
+        if (hike && !hike.paused) return;
+        mapRef.current?.easeTo({ bearing: 0, duration: 400 });
+    });
+    useEffect(() => {
+        if (northRequest > 0) faceNorth();
+    }, [northRequest]);
 
     const { min: minZoom, max: maxZoom } = hikeCamera.zoomRange;
     useEffect(() => {

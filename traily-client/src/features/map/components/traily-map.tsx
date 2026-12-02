@@ -82,6 +82,8 @@ const INITIAL_VIEW = {
 };
 
 type SymbolLayerFilter = ComponentProps<typeof SymbolLayer>["filter"];
+/** How long the compass takes to turn the map north up, in ms. */
+const NORTH_TURN_DURATION = 400;
 const NO_STYLE_CHANGE = {};
 
 /** Points a finger moves before a drag goes to the hike rail, not a tap. */
@@ -288,6 +290,8 @@ export function TrailyMap({
     hike,
     onStopFollowing,
     onLeaveRail,
+    bearing,
+    northRequest = 0,
 }: TrailyMapProps) {
     // A missing token goes to the error boundary, like a failed style.
     ensureMapboxToken();
@@ -329,6 +333,20 @@ export function TrailyMap({
     useEffect(() => {
         if (mapReady && framedTrailId) frameTrailOnce(framedTrailId);
     }, [framedTrailId, mapReady]);
+
+    // The compass: north up, the camera staying where it is. A running
+    // hike's camera turns the map itself.
+    const faceNorth = useEffectEvent(() => {
+        if (hike && !hike.paused) return;
+        cameraRef.current?.setCamera({
+            heading: 0,
+            animationDuration: NORTH_TURN_DURATION,
+            animationMode: "easeTo",
+        });
+    });
+    useEffect(() => {
+        if (northRequest > 0) faceNorth();
+    }, [northRequest]);
 
     const hikeCamera = useHikeCamera({
         hike,
@@ -469,6 +487,7 @@ export function TrailyMap({
                 onDidFinishLoadingMap={() => setMapReady(true)}
                 onCameraChanged={(state) => {
                     mapBearing.set(state.properties.heading);
+                    bearing?.set(state.properties.heading);
                     hikeCamera.handleCamera(state.properties);
                     if (state.gestures.isGestureActive && !gestureRef.current) {
                         gestureRef.current = true;

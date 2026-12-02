@@ -92,6 +92,7 @@ const HIKE: MapHike = {
     paused: false,
     following: true,
     onRail: true,
+    orientation: "heading",
 };
 
 function renderMap(props: Parameters<typeof TrailyMap>[0] = {}) {
@@ -393,6 +394,61 @@ describe("TrailyMap", () => {
                 pitch: 0,
             }),
         );
+    });
+
+    it("turns the map north up, then back to the way ahead, at once", async () => {
+        const facing = (heading: number) =>
+            expect(mapbox.mock.camera.setCamera).toHaveBeenLastCalledWith(
+                expect.objectContaining({ heading }),
+            );
+        const view = renderMap({ hike: HIKE });
+        await waitFor(() =>
+            expect(mapbox.mock.camera.setCamera).toHaveBeenCalled(),
+        );
+        // Towards the route ahead, north-east of the walker.
+        const ahead = mapbox.mock.camera.setCamera.mock.lastCall?.[0].heading;
+        expect(ahead).toBeGreaterThan(0);
+
+        view.rerender(<TrailyMap hike={{ ...HIKE, orientation: "north" }} />);
+        await waitFor(() => facing(0));
+
+        view.rerender(<TrailyMap hike={HIKE} />);
+        await waitFor(() => facing(ahead));
+    });
+
+    it("turns north up on request, unless a running hike turns the map", () => {
+        const view = renderMap({ northRequest: 0 });
+        expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
+        view.rerender(<TrailyMap northRequest={1} />);
+        expect(mapbox.mock.camera.setCamera).toHaveBeenLastCalledWith(
+            expect.objectContaining({ heading: 0 }),
+        );
+        expect(
+            mapbox.mock.camera.setCamera.mock.lastCall?.[0],
+        ).not.toHaveProperty("centerCoordinate");
+
+        mapbox.mock.camera.setCamera.mockClear();
+        view.rerender(<TrailyMap hike={HIKE} northRequest={2} />);
+        expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalledWith(
+            expect.objectContaining({ heading: 0, animationDuration: 400 }),
+        );
+    });
+
+    it("writes the map's bearing for a compass", () => {
+        const bearing = { set: jest.fn() };
+        renderMap({ bearing: bearing as never });
+        act(() => {
+            lastProps("MapView").onCameraChanged({
+                properties: {
+                    center: [6, 45],
+                    zoom: 12,
+                    heading: 75,
+                    pitch: 0,
+                },
+                gestures: { isGestureActive: false },
+            } as never);
+        });
+        expect(bearing.set).toHaveBeenCalledWith(75);
     });
 
     it("draws the way back to the trail off the route", () => {
