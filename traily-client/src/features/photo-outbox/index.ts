@@ -1,3 +1,3 @@
 export { PhotoOutboxDevSection } from "./components/photo-outbox-dev-section";
-export { sendPendingPhotos } from "./services/photo-outbox";
+export { usePhotoSync } from "./hooks/use-photo-sync";
 export type { SentPhoto } from "./services/photo-api";

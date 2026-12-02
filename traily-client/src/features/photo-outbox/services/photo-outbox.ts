@@ -1,17 +1,23 @@
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 
-import { type SentPhoto, sendPhoto } from "./photo-api";
-import {
-    contentTypeOf,
-    createPhotoId,
-    type SendReport,
-    sendPending,
-} from "./send-pending";
+import type { PhotoUpload } from "./photo-api";
+import { createPhotoId } from "./photo-file";
+
+/** A photo waiting to be sent, whose file the platform knows how to handle. */
+export interface OutboxPhoto {
+    /** File name, `<uuid>.<ext>`. */
+    name: string;
+    sizeBytes: number;
+    /** Sends the file straight to the storage, returns the HTTP status. */
+    upload(request: PhotoUpload): Promise<number>;
+    /** Takes the sent photo out of the outbox, returns the uri to show it. */
+    markSent(): string;
+}
 
 /**
  * Photos waiting to be sent to the backend. Kept in the document directory so
- * the system never clears them, even across restarts.
- * TODO(TRA-130): merge into the offline sync engine when it exists.
+ * the system never clears them, even across restarts. The sync queue sends
+ * them (photo-sync).
  */
 const OUTBOX = new Directory(Paths.document, "photo-outbox");
 
@@ -32,10 +38,31 @@ function sent(): Directory {
     return SENT;
 }
 
-export function listPendingPhotos(): File[] {
+function toOutboxPhoto(file: File): OutboxPhoto {
+    return {
+        name: file.name,
+        sizeBytes: file.size,
+        async upload(request) {
+            const put = await file.upload(request.url, {
+                httpMethod: request.method as "PUT",
+                headers: request.headers,
+                uploadType: UploadType.BINARY_CONTENT,
+            });
+            return put.status;
+        },
+        markSent() {
+            const target = new File(sent(), file.name);
+            file.moveSync(target, { overwrite: true });
+            return target.uri;
+        },
+    };
+}
+
+export function listPendingPhotos(): OutboxPhoto[] {
     return outbox()
         .list()
-        .filter((entry): entry is File => entry instanceof File);
+        .filter((entry): entry is File => entry instanceof File)
+        .map(toOutboxPhoto);
 }
 
 /** Copies a photo into the outbox under a fresh photo id. */
@@ -56,29 +83,4 @@ export async function pickTestPhotos(): Promise<number> {
     if (picked.canceled) return 0;
     picked.result.forEach(addPhoto);
     return picked.result.length;
-}
-
-/** Sends every pending photo; the report holds what the AI found. */
-export function sendPendingPhotos(): Promise<SendReport<SentPhoto>> {
-    const photos = listPendingPhotos().map((file) => ({
-        name: file.name,
-        file,
-        remove: () =>
-            file.moveSync(new File(sent(), file.name), { overwrite: true }),
-    }));
-    return sendPending(photos, async (photo) => {
-        const identification = await sendPhoto(
-            contentTypeOf(photo.name),
-            photo.file.size,
-            async (upload) => {
-                const put = await photo.file.upload(upload.url, {
-                    httpMethod: upload.method as "PUT",
-                    headers: upload.headers,
-                    uploadType: UploadType.BINARY_CONTENT,
-                });
-                return put.status;
-            },
-        );
-        return { photoUri: new File(sent(), photo.name).uri, identification };
-    });
 }

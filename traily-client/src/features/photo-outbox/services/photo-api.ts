@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 
 /** Species identification returned by the API once a photo is confirmed. */
 export interface Identification {
@@ -46,17 +47,74 @@ interface ConfirmDto {
     identification: Identification | null;
 }
 
+/** Longest wait for the storage to take a file, on a very slow network. */
+export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+
+/** What an attempt keeps for the next one, when it is cut. */
+export interface PhotoResume {
+    /** Id the server gave in an earlier attempt, null on the first one. */
+    photoId: string | null;
+    savePhotoId(photoId: string): Promise<void>;
+    /** Throws once the photo's account is no longer the signed-in one. */
+    checkActive(): void;
+}
+
+/** The server has no file for this photo, or dropped it (after 24 h). */
+function isFileMissing(error: unknown): boolean {
+    return (
+        error instanceof ApiError &&
+        (error.status === 404 || error.status === 409)
+    );
+}
+
+async function confirmPhoto(photoId: string): Promise<Identification | null> {
+    const { identification } = await apiClient.request<ConfirmDto>(
+        `/photos/${photoId}/confirm`,
+        { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
+    );
+    return identification;
+}
+
+// A dying network can leave an upload without any answer, and the photos
+// after it waiting. Its late end is harmless: the photo is confirmed or not.
+function withinUploadTimeout(upload: Promise<number>): Promise<number> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+            () => reject(new Error("the photo upload timed out")),
+            UPLOAD_TIMEOUT_MS,
+        );
+    });
+    return Promise.race([upload, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Sends one outbox photo: asks the API for a presigned upload, lets `put`
  * send the file with it (native or web), then confirms it, which runs the
  * species identification. `put` returns the HTTP status of the upload.
- * shortcut: the API picks the photo id, so a retry after a lost confirm answer uploads the photo again; send a client id once the API accepts one.
+ *
+ * Cut at any step, the next attempt first confirms the photo of the last
+ * one: its file may have arrived. Only a photo without file starts over, and
+ * the server drops the abandoned one, never confirmed. So a photo is never
+ * confirmed twice. Confirming again gives no identification, though: it is
+ * lost if the answer of the first confirm is.
  */
 export async function sendPhoto(
     contentType: string,
     sizeBytes: number,
     put: (upload: PhotoUpload) => Promise<number>,
+    resume: PhotoResume,
 ): Promise<Identification | null> {
+    if (resume.photoId !== null) {
+        resume.checkActive();
+        try {
+            return await confirmPhoto(resume.photoId);
+        } catch (error) {
+            if (!isFileMissing(error)) throw error;
+        }
+    }
+
+    resume.checkActive();
     const { photo, upload } = await apiClient.request<RequestUploadDto>(
         "/photos",
         {
@@ -64,13 +122,20 @@ export async function sendPhoto(
             body: { content_type: contentType, size_bytes: sizeBytes },
         },
     );
-    const status = await put(upload);
+    await resume.savePhotoId(photo.id);
+    const status = await withinUploadTimeout(put(upload));
     if (status < 200 || status >= 300) {
         throw new Error(`storage refused the photo (${status})`);
     }
-    const { identification } = await apiClient.request<ConfirmDto>(
-        `/photos/${photo.id}/confirm`,
-        { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
-    );
-    return identification;
+
+    resume.checkActive();
+    try {
+        return await confirmPhoto(photo.id);
+    } catch (error) {
+        // Not a refusal of the photo: the queue tries again later.
+        if (isFileMissing(error)) {
+            throw new Error("the uploaded photo is not in the storage yet");
+        }
+        throw error;
+    }
 }

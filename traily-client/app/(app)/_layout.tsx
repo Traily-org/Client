@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
+import { usePhotoSync } from "@/features/photo-outbox";
 import { useSyncTriggers } from "@/lib/sync";
 import { useSessionStore } from "@/store/session";
 
@@ -16,6 +17,8 @@ function settingsModal(title: string) {
 // Presentation of each screen, as decided in TRA-119 / TRA-123.
 export default function AppLayout() {
     const userId = useSessionStore((s) => s.user?.id ?? null);
+    // Before the triggers: the queue must know how to send the photos.
+    usePhotoSync(userId);
     useSyncTriggers(userId);
 
     return (
