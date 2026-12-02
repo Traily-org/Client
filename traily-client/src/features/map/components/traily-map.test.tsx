@@ -127,6 +127,22 @@ describe("TrailyMap", () => {
         expect(rendered("Terrain")).toBe(true);
     });
 
+    it("shows the base map's labels to the horizon, near ones only in a hike", () => {
+        const peaks = (props: { id?: string }) =>
+            props.id === "natural-point-label";
+        const { rerender } = render(<TrailyMap />);
+        const free = lastProps("SymbolLayer", peaks);
+        expect(free.existing).toBe(true);
+        expect(JSON.stringify(free.filter)).not.toContain(
+            "distance-from-center",
+        );
+
+        rerender(<TrailyMap hike={HIKE} />);
+        expect(
+            JSON.stringify(lastProps("SymbolLayer", peaks).filter),
+        ).toContain("distance-from-center");
+    });
+
     it("switches to the relief map picked in the settings", () => {
         renderMap();
         act(() => setMapMode("topo"));

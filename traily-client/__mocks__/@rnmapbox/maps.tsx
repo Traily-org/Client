@@ -107,6 +107,7 @@ export const MarkerView = mockComponent("MarkerView");
 export const ShapeSource = mockComponent("ShapeSource");
 export const LineLayer = mockComponent("LineLayer");
 export const CircleLayer = mockComponent("CircleLayer");
+export const SymbolLayer = mockComponent("SymbolLayer");
 export const RasterDemSource = mockComponent("RasterDemSource");
 export const Atmosphere = mockComponent("Atmosphere");
 export const Terrain = mockComponent("Terrain");

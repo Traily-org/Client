@@ -8,6 +8,7 @@ import {
     MapView,
     MarkerView,
     ShapeSource,
+    SymbolLayer,
 } from "@rnmapbox/maps";
 import * as Haptics from "expo-haptics";
 import {
@@ -59,6 +60,7 @@ import {
     TRAIL_TOUCH_LAYER_IDS,
     TRAILS_SOURCE_ID,
 } from "../style/map-styles";
+import { getLabelLayerFilters } from "../style/hike-labels";
 import { type MapboxLayer, toMapboxLayer } from "../style/mapbox-layers";
 import {
     ensureMapboxToken,
@@ -78,6 +80,9 @@ const INITIAL_VIEW = {
     centerCoordinate: [6.1296, 45.8992] as [number, number],
     zoomLevel: 11,
 };
+
+type SymbolLayerFilter = ComponentProps<typeof SymbolLayer>["filter"];
+const NO_STYLE_CHANGE = {};
 
 /** Points a finger moves before a drag goes to the hike rail, not a tap. */
 const RAIL_DRAG_SLOP = 8;
@@ -499,6 +504,18 @@ export function TrailyMap({
                     maxZoomLevel={hikeCamera.zoomRange.max}
                 />
                 {terrain && <MapboxTerrain />}
+                {/* The base map's own labels: during a hike, only those near
+                    the walker, not to the horizon (style/hike-labels.ts). */}
+                {getLabelLayerFilters(mode, hike !== undefined).map((layer) => (
+                    <SymbolLayer
+                        key={`${mode}-${layer.id}`}
+                        id={layer.id}
+                        existing
+                        // Changes the filter only, the style stays Mapbox's.
+                        style={NO_STYLE_CHANGE}
+                        filter={layer.filter as SymbolLayerFilter}
+                    />
+                ))}
                 <ShapeSource
                     id={TRAILS_SOURCE_ID}
                     shape={toTrailsGeoJSON(
