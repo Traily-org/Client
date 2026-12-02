@@ -1,6 +1,7 @@
 import {
     ApiError,
     createApiClient,
+    parseRetryAfter,
     type Tokens,
     type TokenStore,
 } from "./client";
@@ -322,5 +323,51 @@ describe("createApiClient", () => {
             status: 401,
         });
         expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("Retry-After", () => {
+    function rateLimited(): Response {
+        return new Response(
+            JSON.stringify({ error: { code: "RATE_LIMITED", message: "x" } }),
+            { status: 429, headers: { "Retry-After": "30" } },
+        );
+    }
+
+    it("tells how long to wait on a refused request", async () => {
+        const { client } = setup(memoryTokens(), async () => rateLimited());
+
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 429,
+            retryAfterMs: 30_000,
+        });
+    });
+
+    it("tells how long to wait on a refused refresh", async () => {
+        const tokens = memoryTokens({ accessToken: "a", refreshToken: "r" });
+        const { client } = setup(tokens, async (input) =>
+            String(input).endsWith("/auth/refresh") ? rateLimited() : json(401),
+        );
+
+        await expect(client.request("/x")).rejects.toMatchObject({
+            status: 429,
+            retryAfterMs: 30_000,
+        });
+    });
+
+    it("has no delay by default", () => {
+        expect(new ApiError(404, "NOT_FOUND", "x").retryAfterMs).toBeNull();
+    });
+
+    it.each([
+        ["30", 30_000],
+        ["0", 0],
+        [null, null],
+        ["", null],
+        ["abc", null],
+        ["-5", null],
+        ["Wed, 21 Oct 2026 07:28:00 GMT", null],
+    ])("reads %p as %p", (value, expected) => {
+        expect(parseRetryAfter(value)).toBe(expected);
     });
 });
