@@ -115,7 +115,13 @@ export default function MapScreen() {
                 belowSearch={
                     <>
                         <SyncBanner />
-                        <HikeStatusCard />
+                        {/* Moves as a whole when the banner shows: the card
+                            animates its own moves, and would stay under the
+                            banner when the animations are off. Not
+                            collapsable: it must exist as a native view. */}
+                        <View collapsable={false} style={styles.hikeStatus}>
+                            <HikeStatusCard />
+                        </View>
                     </>
                 }
                 renderSearchResults={({
@@ -148,4 +154,13 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1 },
+    // Down to the screen's edges: a tap beside the open card folds it.
+    hikeStatus: {
+        flex: 1,
+        alignSelf: "stretch",
+        alignItems: "flex-start",
+        marginHorizontal: -16,
+        paddingHorizontal: 16,
+        pointerEvents: "box-none",
+    },
 });
