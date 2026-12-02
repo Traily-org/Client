@@ -2,8 +2,12 @@ import { Stack } from "expo-router";
 import { useEffect } from "react";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
-import { startHikePersistence } from "@/features/hike-session";
+import {
+    type HikePersistence,
+    startHikePersistence,
+} from "@/features/hike-session";
 import { usePhotoSync } from "@/features/photo-outbox";
+import { savedTrails } from "@/features/trails";
 import { useSyncTriggers } from "@/lib/sync";
 import { useSessionStore } from "@/store/session";
 
@@ -19,8 +23,16 @@ function settingsModal(title: string) {
 /** Brings back what the phone kept of the account, then keeps it up to date. */
 function useOfflineData(userId: string | null) {
     useEffect(() => {
-        const hike = startHikePersistence(userId ?? "anonymous");
-        return () => void hike.stop();
+        let hike: HikePersistence | null = null;
+        let left = false;
+        // The trails first: the hike shows the one it follows.
+        void savedTrails.load().then(() => {
+            if (!left) hike = startHikePersistence(userId ?? "anonymous");
+        });
+        return () => {
+            left = true;
+            void hike?.stop();
+        };
     }, [userId]);
 }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ViewedPhoto } from "@/components/photo-viewer";
 import { mapOverlayColors } from "@/constants/theme-colors";
@@ -7,6 +7,7 @@ import type { Bounds, Viewport } from "@/utils/bounds";
 
 import { DIFFICULTY } from "../components/trail-difficulty";
 import { nextNearbyArea } from "../services/nearby-area";
+import { savedTrails } from "../services/saved-trails";
 import {
     dismissFocus,
     focusAfterViewport,
@@ -88,6 +89,12 @@ export function useHomeMapTrails({
     const selected = selectedTrailId
         ? getTrailRoute(selectedTrailId)
         : undefined;
+
+    // Still there after a restart without network.
+    useEffect(() => {
+        const details = selectedTrailId && getTrailDetails(selectedTrailId);
+        if (details) void savedTrails.save(details);
+    }, [selectedTrailId]);
 
     function updateViewport(viewport: Viewport) {
         setState((current) => {

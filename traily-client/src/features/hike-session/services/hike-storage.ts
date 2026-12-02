@@ -65,9 +65,10 @@ function parseSession(state: string, track: LngLat[]): HikeSession | null {
         return null;
     }
     const tracking = isRecord(value.tracking) ? value.tracking : {};
+    const session = value as unknown as HikeSession;
     return {
-        remindersMuted: false,
-        ...(value as unknown as HikeSession),
+        ...session,
+        remindersMuted: session.remindersMuted === true,
         tracking: { ...NO_TRACKING, ...tracking, track },
     };
 }
