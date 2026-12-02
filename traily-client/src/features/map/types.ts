@@ -143,4 +143,14 @@ export interface TrailRouteMapProps {
     pins?: PhotoPin[];
     /** Touching a pin, e.g. to show its photo in large. */
     onPressPin?: (pinId: string) => void;
+    /**
+     * False for a still view (gestures and pins off), e.g. a preview that
+     * opens the full map when touched. True by default.
+     */
+    interactive?: boolean;
+    /**
+     * Room taken by the system bars over a full-screen map: the framing
+     * keeps the route clear of it, and the Mapbox logo above it.
+     */
+    safeArea?: { top: number; bottom: number };
 }

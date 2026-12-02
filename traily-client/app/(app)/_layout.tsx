@@ -29,6 +29,14 @@ export default function AppLayout() {
                     headerShown: false,
                 }}
             />
+            {/* Map of a trail's route on the whole screen, over its sheet. */}
+            <Stack.Screen
+                name="trail-map/[trailId]"
+                options={{
+                    presentation: "fullScreenModal",
+                    headerShown: false,
+                }}
+            />
             {/* Over the trail sheet, which a pushed screen would go under. */}
             <Stack.Screen
                 name="user/[userId]"

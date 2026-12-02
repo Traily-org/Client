@@ -7,11 +7,11 @@ import {
     ShapeSource,
 } from "@rnmapbox/maps";
 import { useRef, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 
 import { useBatterySaver } from "@/hooks/use-battery-saver";
 import { useThemeColors } from "@/hooks/use-theme-colors";
-import { getBounds } from "@/utils/bounds";
+import { getBounds, padBounds } from "@/utils/bounds";
 
 import { MapboxTerrain } from "./mapbox-terrain";
 import { PhotoPinMarker, ROUTE_MAP_PADDING } from "./photo-pin-marker";
@@ -39,25 +39,40 @@ function mapboxReady(): boolean {
 }
 
 /**
+ * How far past the route's box the camera may go: room for the framing's
+ * padding, whether Mapbox bounds the camera's center or the whole view.
+ */
+const MAX_BOUNDS_MARGIN = 0.75;
+
+const NO_SAFE_AREA = { top: 0, bottom: 0 };
+
+/**
  * Map of a route, on Mapbox, framed on the whole line, with photo pins
- * along it. It zooms in and pans, but never zooms out past that framing,
- * nor pans the route out of sight. No rotation or tilt. The web keeps
- * `maplibre-gl` (`trail-route-map.web.tsx`).
+ * along it. Interactive, it zooms in and pans, but never zooms out past
+ * that framing, nor pans the route out of sight; otherwise it is a still
+ * view. No rotation or tilt. The web keeps `maplibre-gl`
+ * (`trail-route-map.web.tsx`).
  */
 export function TrailRouteMap({
     route,
     color,
     pins = [],
     onPressPin,
+    interactive = true,
+    safeArea = NO_SAFE_AREA,
 }: TrailRouteMapProps) {
     const colors = useThemeColors();
     const profile = getMapboxProfile(useBatterySaver());
     const chosenMode = useMapMode();
     const mode = profile.baseMap ?? chosenMode;
     const threeD = useMapThreeD();
-    const mapRef = useRef<MapView>(null);
-    // Zoom of the initial framing, once the map has laid it out.
+    const cameraRef = useRef<Camera>(null);
+    // Zoom of the framing, read once the map stands still on it: the
+    // widest view allowed.
     const [fitZoom, setFitZoom] = useState<number | undefined>(undefined);
+    const framingRef = useRef(false);
+    const loadedRef = useRef(false);
+    const sizeRef = useRef({ width: 0, height: 0 });
 
     if (!mapboxReady()) {
         return (
@@ -80,45 +95,77 @@ export function TrailRouteMap({
         );
     }
 
-    const [west, south, east, north] = getBounds([
-        ...route,
-        ...pins.map((pin) => pin.lngLat),
-    ]);
+    const box = getBounds([...route, ...pins.map((pin) => pin.lngLat)]);
+    const [west, south, east, north] = box;
     const bounds = { ne: [east, north], sw: [west, south] };
+    const [maxWest, maxSouth, maxEast, maxNorth] = padBounds(
+        box,
+        MAX_BOUNDS_MARGIN,
+    );
+    const padding = {
+        paddingTop: ROUTE_MAP_PADDING.top + safeArea.top,
+        paddingRight: ROUTE_MAP_PADDING.right,
+        paddingBottom: ROUTE_MAP_PADDING.bottom + safeArea.bottom,
+        paddingLeft: ROUTE_MAP_PADDING.left,
+    };
+    // iOS counts the logo's margins from the safe area, Android from the
+    // screen's edge.
+    const logoBottom = 8 + (Platform.OS === "android" ? safeArea.bottom : 0);
+
+    // Fits the whole route at the map's actual size: on load, and again
+    // whenever that size changes (a sheet still opening, a rotation).
+    function frame() {
+        framingRef.current = true;
+        setFitZoom(undefined);
+        cameraRef.current?.setCamera({
+            bounds,
+            padding,
+            animationDuration: 0,
+        });
+    }
 
     return (
-        <View style={styles.container}>
+        <View
+            style={styles.container}
+            onLayout={(event) => {
+                const { width, height } = event.nativeEvent.layout;
+                const size = sizeRef.current;
+                if (width === size.width && height === size.height) return;
+                sizeRef.current = { width, height };
+                if (loadedRef.current) frame();
+            }}
+        >
             <MapView
-                ref={mapRef}
                 style={styles.map}
                 styleURL={getMapboxStyleURL(mode)}
                 scaleBarEnabled={false}
                 compassEnabled={false}
                 rotateEnabled={false}
                 pitchEnabled={false}
+                scrollEnabled={interactive}
+                zoomEnabled={interactive}
                 preferredFramesPerSecond={profile.framesPerSecond}
                 // Mapbox's logo and attribution must stay visible.
-                logoPosition={{ bottom: 8, left: 8 }}
-                attributionPosition={{ bottom: 8, left: 96 }}
+                logoPosition={{ bottom: logoBottom, left: 8 }}
+                attributionPosition={{ bottom: logoBottom, left: 96 }}
                 onDidFinishLoadingMap={() => {
-                    void mapRef.current
-                        ?.getZoom()
-                        .then(setFitZoom)
-                        .catch(() => undefined);
+                    loadedRef.current = true;
+                    frame();
+                }}
+                onMapIdle={(state) => {
+                    if (!framingRef.current) return;
+                    framingRef.current = false;
+                    setFitZoom(state.properties.zoom);
                 }}
             >
                 <Camera
-                    defaultSettings={{
-                        bounds,
-                        padding: {
-                            paddingTop: ROUTE_MAP_PADDING.top,
-                            paddingRight: ROUTE_MAP_PADDING.right,
-                            paddingBottom: ROUTE_MAP_PADDING.bottom,
-                            paddingLeft: ROUTE_MAP_PADDING.left,
-                        },
-                    }}
+                    ref={cameraRef}
+                    defaultSettings={{ bounds, padding }}
                     minZoomLevel={fitZoom}
-                    maxBounds={bounds}
+                    maxBounds={{
+                        ne: [maxEast, maxNorth],
+                        sw: [maxWest, maxSouth],
+                    }}
                 />
                 {hasTerrain(threeD, profile) && <MapboxTerrain />}
                 <ShapeSource
@@ -153,7 +200,7 @@ export function TrailRouteMap({
                             photoUrl={pin.photoUrl}
                             label={pin.label}
                             onPress={
-                                onPressPin
+                                interactive && onPressPin
                                     ? () => onPressPin(pin.id)
                                     : undefined
                             }
