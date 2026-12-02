@@ -1,3 +1,4 @@
+import { getDatabase } from "@/lib/db";
 import {
     PermanentSyncError,
     syncEngine,
@@ -38,7 +39,7 @@ export const sendPhotoAction: SyncHandler = async (action, context) => {
     const identification = await sendPhoto(
         readContentType(photo.name),
         photo.sizeBytes,
-        (upload) => photo.upload(upload),
+        (upload, control) => photo.upload(upload, control),
         {
             photoId: readText(action.progress, "photoId"),
             savePhotoId: (photoId) => context.saveProgress({ photoId }),
@@ -49,18 +50,39 @@ export const sendPhotoAction: SyncHandler = async (action, context) => {
     addSentPhoto({ photoUri: photo.markSent(), identification });
 };
 
+interface PhotoQueue {
+    enqueue(action: NewSyncAction): Promise<boolean>;
+}
+
 /**
- * Puts the photos of the outbox in the sync queue, for the signed-in user.
- * Those already in it stay as they are, whoever they belong to.
+ * Puts photos of the outbox in the sync queue, for the signed-in user. Those
+ * already in it stay as they are, whoever they belong to.
  */
-export async function enqueuePendingPhotos(
-    queue: {
-        enqueue(action: NewSyncAction): Promise<boolean>;
-    } = syncEngine,
+export async function enqueuePhotos(
+    names: string[],
+    queue: PhotoQueue = syncEngine,
 ): Promise<void> {
-    for (const { name } of listPendingPhotos()) {
+    for (const name of names) {
         // Named after their id.
         const id = name.replace(/\.[^.]*$/, "");
         await queue.enqueue({ id, kind: PHOTO_KIND, payload: { name } });
     }
+}
+
+async function hasDatabase(): Promise<boolean> {
+    return (await getDatabase()) !== null;
+}
+
+/**
+ * Puts every photo of the outbox in the sync queue. Not without the database:
+ * only it knows whose the photos of earlier launches are and how far they
+ * went. They wait for a launch where it opens.
+ */
+export async function enqueuePendingPhotos(
+    queue: PhotoQueue = syncEngine,
+    canTellOwner: () => Promise<boolean> = hasDatabase,
+): Promise<void> {
+    if (!(await canTellOwner())) return;
+    const names = listPendingPhotos().map((photo) => photo.name);
+    await enqueuePhotos(names, queue);
 }

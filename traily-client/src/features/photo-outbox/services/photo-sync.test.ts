@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api";
+import type { NewSyncAction } from "@/lib/sync";
 import { createMemorySyncStore } from "@/lib/sync/memory-sync-store";
 import { createSyncEngine } from "@/lib/sync/sync-engine";
 
@@ -10,6 +11,7 @@ import {
 import { type OutboxPhoto, listPendingPhotos } from "./photo-outbox";
 import {
     enqueuePendingPhotos,
+    enqueuePhotos,
     PHOTO_KIND,
     sendPhotoAction,
 } from "./photo-sync";
@@ -37,11 +39,15 @@ describe("photos through the sync queue", () => {
         });
     }
 
-    // Stands for a launch of the app.
+    // Stands for a launch of the app: the engine of the one before is dead,
+    // whatever it was sending.
+    let launch = 0;
     function start() {
+        launch += 1;
+        const current = launch;
         engine = createSyncEngine({
             store,
-            getUserId: () => "user-a",
+            getUserId: () => (current === launch ? "user-a" : null),
             random: () => 1,
         });
         engine.registerHandler(PHOTO_KIND, sendPhotoAction);
@@ -66,7 +72,7 @@ describe("photos through the sync queue", () => {
 
     it("sends a photo and shows what the AI found", async () => {
         addPhoto("a.jpg");
-        await enqueuePendingPhotos(engine);
+        await enqueuePendingPhotos(engine, async () => true);
         await engine.wake();
 
         expect(server.confirmedCount()).toBe(1);
@@ -78,13 +84,13 @@ describe("photos through the sync queue", () => {
 
     it("sends 50 photos through cuts and restarts, each once", async () => {
         for (let i = 0; i < 50; i++) addPhoto(`photo-${i}.jpg`);
-        await enqueuePendingPhotos(engine);
+        await enqueuePendingPhotos(engine, async () => true);
         const steps: PhotoStep[] = ["request", "put", "confirm"];
         for (let round = 0; outbox.size > 0 && round < 200; round++) {
             server.loseNextAnswer(steps[round % 3]);
             if (round % 10 === 0) {
                 start();
-                await enqueuePendingPhotos(engine);
+                await enqueuePendingPhotos(engine, async () => true);
             }
             await engine.wake();
         }
@@ -98,8 +104,8 @@ describe("photos through the sync queue", () => {
         addPhoto("a.jpg");
         addPhoto("b.png");
         jest.mocked(apiClient.request).mockReturnValue(new Promise(() => {}));
-        await enqueuePendingPhotos(engine);
-        await enqueuePendingPhotos(engine);
+        await enqueuePendingPhotos(engine, async () => true);
+        await enqueuePendingPhotos(engine, async () => true);
 
         expect(await store.list("user-a")).toMatchObject([
             { id: "a", kind: PHOTO_KIND, payload: { name: "a.jpg" } },
@@ -107,11 +113,23 @@ describe("photos through the sync queue", () => {
         ]);
     });
 
+    it("leaves the photos of earlier launches alone without a database", async () => {
+        // Nothing tells whose they are, nor what the server already has.
+        addPhoto("old.jpg");
+        await enqueuePendingPhotos(engine, async () => false);
+        addPhoto("new.jpg");
+        await enqueuePhotos(["new.jpg"], engine);
+        await engine.wake();
+
+        expect([...outbox.keys()]).toEqual(["old.jpg"]);
+        expect(server.confirmedCount()).toBe(1);
+    });
+
     it("forgets an action whose photo already left the outbox", async () => {
         // The app was killed right after the photo was sent.
         addPhoto("a.jpg");
-        await enqueuePendingPhotos({
-            enqueue: (action) =>
+        const queue = {
+            enqueue: (action: NewSyncAction) =>
                 store
                     .add({
                         ...action,
@@ -125,7 +143,8 @@ describe("photos through the sync queue", () => {
                         createdAt: 0,
                     })
                     .then(() => true),
-        });
+        };
+        await enqueuePendingPhotos(queue, async () => true);
         outbox.clear();
         await engine.wake();
 
@@ -139,7 +158,7 @@ describe("photos through the sync queue", () => {
             if (full) throw new Error("disk full");
             return "file:///sent/a.jpg";
         });
-        await enqueuePendingPhotos(engine);
+        await enqueuePendingPhotos(engine, async () => true);
         await engine.wake();
         expect(await store.list("user-a")).toHaveLength(1);
 
@@ -151,7 +170,7 @@ describe("photos through the sync queue", () => {
 
     it("fails for good on a type the API refuses", async () => {
         addPhoto("a.gif");
-        await enqueuePendingPhotos(engine);
+        await enqueuePendingPhotos(engine, async () => true);
         await engine.wake();
 
         expect(server.requests).toEqual([]);

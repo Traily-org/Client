@@ -1,6 +1,6 @@
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 
-import type { PhotoUpload } from "./photo-api";
+import type { PhotoUpload, UploadControl } from "./photo-api";
 import { createPhotoId } from "./photo-file";
 
 /** A photo waiting to be sent, whose file the platform knows how to handle. */
@@ -9,7 +9,7 @@ export interface OutboxPhoto {
     name: string;
     sizeBytes: number;
     /** Sends the file straight to the storage, returns the HTTP status. */
-    upload(request: PhotoUpload): Promise<number>;
+    upload(request: PhotoUpload, control: UploadControl): Promise<number>;
     /** Takes the sent photo out of the outbox, returns the uri to show it. */
     markSent(): string;
 }
@@ -42,11 +42,13 @@ function toOutboxPhoto(file: File): OutboxPhoto {
     return {
         name: file.name,
         sizeBytes: file.size,
-        async upload(request) {
+        async upload(request, { signal, onProgress }) {
             const put = await file.upload(request.url, {
                 httpMethod: request.method as "PUT",
                 headers: request.headers,
                 uploadType: UploadType.BINARY_CONTENT,
+                signal,
+                onProgress,
             });
             return put.status;
         },
@@ -65,22 +67,23 @@ export function listPendingPhotos(): OutboxPhoto[] {
         .map(toOutboxPhoto);
 }
 
-/** Copies a photo into the outbox under a fresh photo id. */
-export function addPhoto(source: File): void {
+/** Copies a photo into the outbox, returns its new name. */
+export function addPhoto(source: File): string {
     const extension = source.extension || ".jpg";
-    source.copySync(new File(outbox(), `${createPhotoId()}${extension}`));
+    const name = `${createPhotoId()}${extension}`;
+    source.copySync(new File(outbox(), name));
+    return name;
 }
 
 /**
  * Dev only, until the camera exists (TRA-60): pick photos on the device and
- * queue them. Returns how many were added.
+ * put them in the outbox. Returns their names.
  */
-export async function pickTestPhotos(): Promise<number> {
+export async function pickTestPhotos(): Promise<string[]> {
     const picked = await File.pickFileAsync({
         multipleFiles: true,
         mimeTypes: ["image/*"],
     });
-    if (picked.canceled) return 0;
-    picked.result.forEach(addPhoto);
-    return picked.result.length;
+    if (picked.canceled) return [];
+    return picked.result.map(addPhoto);
 }

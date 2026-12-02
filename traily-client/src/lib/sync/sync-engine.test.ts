@@ -377,6 +377,36 @@ describe("sync engine", () => {
         expect(seen).toEqual([1, 0]);
     });
 
+    it("counts the actions added during a long send", async () => {
+        const { behavior, start } = setup();
+        behavior.set("a", () => new Promise(() => {}));
+        const engine = start();
+        await add(engine, "a");
+        await jest.advanceTimersByTimeAsync(0);
+        await add(engine, "b");
+        await add(engine, "c");
+
+        expect(engine.getStatus()).toEqual({ pending: 3, failed: 0 });
+    });
+
+    it("shows at once that a refused action goes again", async () => {
+        const { behavior, start } = setup();
+        behavior.set("a", () => {
+            throw new ApiError(400, "VALIDATION_ERROR", "x");
+        });
+        const engine = start();
+        await add(engine, "a");
+        await engine.wake();
+        behavior.set("slow", () => new Promise(() => {}));
+        await add(engine, "slow");
+        await jest.advanceTimersByTimeAsync(0);
+        expect(engine.getStatus()).toEqual({ pending: 1, failed: 1 });
+
+        void engine.retryNow();
+        await jest.advanceTimersByTimeAsync(0);
+        expect(engine.getStatus()).toEqual({ pending: 2, failed: 0 });
+    });
+
     it("survives a storage failure", async () => {
         const log = jest.spyOn(console, "log").mockImplementation(() => {});
         const { store, calls, start } = setup();

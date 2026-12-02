@@ -10,8 +10,8 @@ import {
 import { createHikeStorage, type HikeStorage } from "./hike-storage";
 
 /**
- * Longest time without saving a running hike. A walker standing still adds no
- * point to the track, but their time counts.
+ * Longest time without saving a running hike. A walker standing still, or
+ * without a usable fix, adds no point to the track, but their time counts.
  */
 export const SAVE_INTERVAL_MS = 30_000;
 
@@ -37,7 +37,7 @@ let currentUserId: string | null = null;
 /**
  * Brings back the hike an account had when the app closed, then saves it as it
  * goes: when its trail or state changes, at each new point of the track, and
- * at least every 30 s while fixes come in. Without a database, the hike stays
+ * at least every 30 s while it runs. Without a database, the hike stays
  * in memory.
  */
 export function startHikePersistence(
@@ -56,6 +56,7 @@ export function startHikePersistence(
     let last: HikeSession | null = null;
     let writing: Promise<void> | null = null;
     let unsubscribe = () => {};
+    let timer: ReturnType<typeof setInterval> | undefined;
 
     function needsSave(session: HikeSession): boolean {
         if (!saved) return session.trail !== null;
@@ -64,7 +65,8 @@ export function startHikePersistence(
             session.status !== saved.status ||
             session.remindersMuted !== saved.remindersMuted ||
             session.tracking.track !== saved.tracking.track ||
-            (session !== saved && Date.now() - savedAt >= SAVE_INTERVAL_MS)
+            (session.status === "running" &&
+                Date.now() - savedAt >= SAVE_INTERVAL_MS)
         );
     }
 
@@ -112,6 +114,7 @@ export function startHikePersistence(
         if (last) return;
         if (saved) restoreHike(saved);
         unsubscribe = subscribeHikeSession(onChange);
+        timer = setInterval(onChange, SAVE_INTERVAL_MS);
         onChange();
     }
 
@@ -121,6 +124,7 @@ export function startHikePersistence(
         async stop() {
             last ??= getHikeSession();
             unsubscribe();
+            clearInterval(timer);
             await ready;
             await writing;
         },

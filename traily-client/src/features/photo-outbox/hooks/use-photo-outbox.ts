@@ -3,7 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { syncEngine } from "@/lib/sync";
 
 import { listPendingPhotos, pickTestPhotos } from "../services/photo-outbox";
-import { enqueuePendingPhotos } from "../services/photo-sync";
+import { enqueuePendingPhotos, enqueuePhotos } from "../services/photo-sync";
 import { getSentPhotos, subscribeSentPhotos } from "../services/sent-photos";
 
 function countPendingPhotos() {
@@ -46,8 +46,8 @@ export function usePhotoOutbox() {
         addTestPhotos: () =>
             run(async () => {
                 const added = await pickTestPhotos();
-                await enqueuePendingPhotos();
-                return `${added} photo(s) ajoutée(s)`;
+                await enqueuePhotos(added);
+                return `${added.length} photo(s) ajoutée(s)`;
             }),
         sendPhotos: () =>
             run(async () => {

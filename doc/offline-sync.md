@@ -10,7 +10,7 @@ Base `expo-sqlite` (`src/lib/db`, fichier `traily.db`). Une base impossible à o
 
 | Donnée | Table | Règle |
 | --- | --- | --- |
-| Rando en cours | `hike`, `hike_points` | Une par compte. Sauvegardée quand le sentier ou l'état change, à chaque nouveau point de la trace, et au moins toutes les 30 s tant que des positions arrivent. Après une fermeture de l'app, elle revient **en pause**, au temps de la dernière sauvegarde |
+| Rando en cours | `hike`, `hike_points` | Une par compte. Sauvegardée quand le sentier ou l'état change, à chaque nouveau point de la trace, et au moins toutes les 30 s pendant la marche. Après une fermeture de l'app, elle revient **en pause**, au temps de la dernière sauvegarde |
 | Sentiers choisis | `saved_trails` | Les 20 derniers, avec tracé, points d'intérêt et textes. Les photos ne sont pas téléchargées |
 | Envois en attente | `sync_actions` | Jusqu'à leur succès. Les fichiers des photos sont dans le dossier `photo-outbox/` |
 
@@ -45,6 +45,10 @@ Demande d'envoi (`POST /photos`), envoi du fichier vers le stockage, puis confir
 - 409 (pas de fichier) ou 404 (demande supprimée par le serveur après 24 h) : elle recommence une demande. L'ancienne, jamais confirmée, est supprimée par le serveur.
 
 Une photo n'est donc jamais confirmée deux fois.
+
+L'envoi du fichier peut être lent tant qu'il avance. Sans progrès pendant 60 s, ou après 14 min (l'URL expire à 15), il est annulé et repris plus tard.
+
+Si la base ne s'ouvre pas, les photos des lancements précédents restent dans leur dossier sans partir : rien ne dit alors à quel compte elles sont, ni ce que le serveur a déjà. Elles partent à un lancement où la base s'ouvre.
 
 **Limite connue** : le serveur ne donne l'espèce trouvée par l'IA qu'à la première confirmation. Si cette réponse se perd, la photo est bien enregistrée, mais l'app n'affiche pas l'espèce.
 

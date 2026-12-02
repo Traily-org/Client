@@ -12,16 +12,17 @@ export function listPendingPhotos(): OutboxPhoto[] {
     return [...outbox];
 }
 
-function addPhoto(file: File) {
+function addPhoto(file: File): string {
     const extension = file.name.match(/[.][^.]*$/)?.[0] ?? ".jpg";
     const photo: OutboxPhoto = {
         name: `${createPhotoId()}${extension}`,
         sizeBytes: file.size,
-        async upload(request) {
+        async upload(request, { signal }) {
             const response = await fetch(request.url, {
                 method: request.method,
                 headers: request.headers,
                 body: file,
+                signal,
             });
             return response.status;
         },
@@ -32,21 +33,18 @@ function addPhoto(file: File) {
         },
     };
     outbox.push(photo);
+    return photo.name;
 }
 
-/** Opens the browser file picker and queues the chosen images. */
-export function pickTestPhotos(): Promise<number> {
+/** Opens the browser file picker and puts the chosen images in the outbox. */
+export function pickTestPhotos(): Promise<string[]> {
     return new Promise((resolve) => {
         const input = document.createElement("input");
         input.type = "file";
         input.accept = "image/*";
         input.multiple = true;
-        input.onchange = () => {
-            const files = [...(input.files ?? [])];
-            files.forEach(addPhoto);
-            resolve(files.length);
-        };
-        input.oncancel = () => resolve(0);
+        input.onchange = () => resolve([...(input.files ?? [])].map(addPhoto));
+        input.oncancel = () => resolve([]);
         input.click();
     });
 }

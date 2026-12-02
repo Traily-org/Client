@@ -9,8 +9,10 @@ import {
 import {
     type PhotoResume,
     type PhotoUpload,
+    type PutPhoto,
     sendPhoto,
-    UPLOAD_TIMEOUT_MS,
+    UPLOAD_MAX_MS,
+    UPLOAD_STALL_MS,
 } from "./photo-api";
 
 jest.mock("@/lib/api", () => ({ apiClient: { request: jest.fn() } }));
@@ -35,7 +37,7 @@ describe("sendPhoto", () => {
         };
     });
 
-    function send(put: (upload: PhotoUpload) => Promise<number> = server.put) {
+    function send(put: PutPhoto = server.put) {
         return sendPhoto("image/jpeg", 1_000, put, resume);
     }
 
@@ -107,15 +109,76 @@ describe("sendPhoto", () => {
         expect(failure).not.toBeInstanceOf(ApiError);
     });
 
-    it("gives up on an upload that never answers", async () => {
+    it("takes a dropped upload for a network cut", async () => {
+        server.loseNextAnswer("put");
+
+        // The queue then goes on as soon as the network is back.
+        await expect(send()).rejects.toMatchObject({
+            status: 0,
+            code: "network_error",
+        });
+    });
+
+    it("cancels an upload that stalls", async () => {
         jest.useFakeTimers();
         const failed = jest.fn();
-        send(() => new Promise(() => {})).catch(failed);
-        await jest.advanceTimersByTimeAsync(UPLOAD_TIMEOUT_MS - 1);
+        let signal: AbortSignal | undefined;
+        send((_upload, control) => {
+            signal = control.signal;
+            return new Promise(() => {});
+        }).catch(failed);
+        await jest.advanceTimersByTimeAsync(UPLOAD_STALL_MS - 1);
         expect(failed).not.toHaveBeenCalled();
+
         await jest.advanceTimersByTimeAsync(1);
+        expect(failed).toHaveBeenCalledWith(
+            expect.objectContaining({ status: 0, code: "timeout" }),
+        );
+        expect(signal?.aborted).toBe(true);
+        jest.useRealTimers();
+    });
+
+    it("lets a slow upload end while it moves on", async () => {
+        jest.useFakeTimers();
+        const sent = send(async (upload, control) => {
+            for (let minute = 0; minute < 10; minute++) {
+                await new Promise((resolve) => setTimeout(resolve, 50_000));
+                control.onProgress();
+            }
+            expect(control.signal.aborted).toBe(false);
+            return server.put(upload);
+        });
+        await jest.advanceTimersByTimeAsync(500_000);
+
+        await expect(sent).resolves.toEqual(DAISY);
+        jest.useRealTimers();
+    });
+
+    it("cancels an upload before its url expires", async () => {
+        jest.useFakeTimers();
+        const failed = jest.fn();
+        send((_upload, control) => {
+            setInterval(control.onProgress, 10_000);
+            return new Promise(() => {});
+        }).catch(failed);
+        await jest.advanceTimersByTimeAsync(UPLOAD_MAX_MS);
+
         expect(failed).toHaveBeenCalled();
         jest.useRealTimers();
+    });
+
+    it("does not upload a photo asked for another account", async () => {
+        const put = jest.fn(server.put);
+        let calls = 0;
+        resume.checkActive = () => {
+            // Signed out while the server was answering.
+            calls += 1;
+            if (calls > 1) throw new Error("other account");
+        };
+
+        await expect(send(put)).rejects.toThrow("other account");
+        expect(put).not.toHaveBeenCalled();
+        expect(resume.photoId).toBeNull();
     });
 
     it("stops before the next request when the account changes", async () => {

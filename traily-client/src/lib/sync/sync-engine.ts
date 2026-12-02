@@ -83,6 +83,16 @@ export function createSyncEngine({
         listeners.forEach((listener) => listener());
     }
 
+    /** Counts again, without waiting for the send in progress. */
+    async function refreshStatus(userId: string) {
+        try {
+            const actions = await store.list(userId);
+            if (getUserId() === userId) publish(actions);
+        } catch (error) {
+            logFailure(error);
+        }
+    }
+
     function isSendable(action: SyncAction, actions: SyncAction[]): boolean {
         return (
             action.status === "pending" &&
@@ -240,6 +250,7 @@ export function createSyncEngine({
                 createdAt: Date.now(),
             });
             void run();
+            await refreshStatus(userId);
             return true;
         },
         wake,
@@ -257,6 +268,7 @@ export function createSyncEngine({
             } catch (error) {
                 logFailure(error);
             }
+            await refreshStatus(userId);
             await wake();
         },
         subscribe(listener) {

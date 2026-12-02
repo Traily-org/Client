@@ -28,6 +28,8 @@ export function createFakePhotoServer() {
     function answer<T>(step: PhotoStep, value: T): T {
         if (lost !== step) return value;
         lost = null;
+        // The file goes out without the API client: a cut is a plain error.
+        if (step === "put") throw new Error("cut");
         throw new ApiError(0, "network_error", "cut");
     }
 

@@ -47,8 +47,22 @@ interface ConfirmDto {
     identification: Identification | null;
 }
 
-/** Longest wait for the storage to take a file, on a very slow network. */
-export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
+/** An upload without any progress for this long is taken for dead. */
+export const UPLOAD_STALL_MS = 60_000;
+/** Longest upload: the presigned url is refused after 15 minutes. */
+export const UPLOAD_MAX_MS = 14 * 60_000;
+
+/** How an upload is followed, and cancelled when it goes nowhere. */
+export interface UploadControl {
+    signal: AbortSignal;
+    onProgress(): void;
+}
+
+/** Sends the file with the presigned request, returns the HTTP status. */
+export type PutPhoto = (
+    upload: PhotoUpload,
+    control: UploadControl,
+) => Promise<number>;
 
 /** What an attempt keeps for the next one, when it is cut. */
 export interface PhotoResume {
@@ -75,17 +89,42 @@ async function confirmPhoto(photoId: string): Promise<Identification | null> {
     return identification;
 }
 
-// A dying network can leave an upload without any answer, and the photos
-// after it waiting. Its late end is harmless: the photo is confirmed or not.
-function withinUploadTimeout(upload: Promise<number>): Promise<number> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-            () => reject(new Error("the photo upload timed out")),
-            UPLOAD_TIMEOUT_MS,
-        );
+/**
+ * Uploads the file, however slow the network, as long as it moves on. A dead
+ * upload is cancelled, not left to share the network with the next one. A
+ * failure to reach the storage is reported like one of the API: the queue
+ * goes on once the network is back.
+ */
+async function uploadFile(put: PutPhoto, upload: PhotoUpload) {
+    const controller = new AbortController();
+    let giveUp = (_error: ApiError) => {};
+    const gaveUp = new Promise<never>((_resolve, reject) => {
+        giveUp = reject;
     });
-    return Promise.race([upload, late]).finally(() => clearTimeout(timer));
+    const stop = () => {
+        giveUp(new ApiError(0, "timeout", "the photo upload stalled"));
+        controller.abort();
+    };
+    const deadline = setTimeout(stop, UPLOAD_MAX_MS);
+    let stall = setTimeout(stop, UPLOAD_STALL_MS);
+    const onProgress = () => {
+        clearTimeout(stall);
+        if (!controller.signal.aborted) {
+            stall = setTimeout(stop, UPLOAD_STALL_MS);
+        }
+    };
+    try {
+        return await Promise.race([
+            put(upload, { signal: controller.signal, onProgress }),
+            gaveUp,
+        ]);
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(0, "network_error", String(error));
+    } finally {
+        clearTimeout(deadline);
+        clearTimeout(stall);
+    }
 }
 
 /**
@@ -102,7 +141,7 @@ function withinUploadTimeout(upload: Promise<number>): Promise<number> {
 export async function sendPhoto(
     contentType: string,
     sizeBytes: number,
-    put: (upload: PhotoUpload) => Promise<number>,
+    put: PutPhoto,
     resume: PhotoResume,
 ): Promise<Identification | null> {
     if (resume.photoId !== null) {
@@ -122,8 +161,10 @@ export async function sendPhoto(
             body: { content_type: contentType, size_bytes: sizeBytes },
         },
     );
+    // Signed out while the server answered: the photo may be the next user's.
+    resume.checkActive();
     await resume.savePhotoId(photo.id);
-    const status = await withinUploadTimeout(put(upload));
+    const status = await uploadFile(put, upload);
     if (status < 200 || status >= 300) {
         throw new Error(`storage refused the photo (${status})`);
     }

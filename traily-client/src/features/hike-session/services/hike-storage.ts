@@ -1,6 +1,13 @@
 import type { SqlDatabase } from "@/lib/db";
 
-import type { HikeSession, HikeStatus, HikeTrail, LngLat } from "../types";
+import type {
+    HikeSession,
+    HikeStatus,
+    HikeTracking,
+    HikeTrail,
+    LngLat,
+    LocationFix,
+} from "../types";
 import { getElapsedMs } from "./hike-metrics";
 import { NO_TRACKING } from "./hike-tracking";
 
@@ -44,6 +51,49 @@ function isTrail(value: unknown): value is HikeTrail {
     );
 }
 
+function isLngLat(value: unknown): value is LngLat {
+    return (
+        Array.isArray(value) &&
+        value.length === 2 &&
+        value.every((part) => Number.isFinite(part))
+    );
+}
+
+function isFix(value: unknown): value is LocationFix {
+    return (
+        isRecord(value) &&
+        isLngLat(value.lngLat) &&
+        Number.isFinite(value.accuracyM) &&
+        Number.isFinite(value.timestamp)
+    );
+}
+
+/** Each field as saved, or its start value when it can't be used. */
+function parseTracking(value: unknown, track: LngLat[]): HikeTracking {
+    const saved = isRecord(value) ? value : {};
+    const number = (field: unknown) =>
+        typeof field === "number" && Number.isFinite(field) ? field : 0;
+    return {
+        ...NO_TRACKING,
+        ...saved,
+        track,
+        lastFix: isFix(saved.lastFix) ? saved.lastFix : null,
+        distanceM: number(saved.distanceM),
+        progressM: number(saved.progressM),
+        routeLengthM: number(saved.routeLengthM),
+        offTrail: saved.offTrail === true,
+        distanceToRouteM: number(saved.distanceToRouteM),
+        rejoinPoint: isLngLat(saved.rejoinPoint) ? saved.rejoinPoint : null,
+        offTrailSince:
+            typeof saved.offTrailSince === "number"
+                ? saved.offTrailSince
+                : null,
+        streak: number(saved.streak),
+        position: isLngLat(saved.position) ? saved.position : null,
+        heading: number(saved.heading),
+    };
+}
+
 /**
  * Reads a saved session, whatever the version of the app that wrote it:
  * missing fields get their default, unknown ones are kept.
@@ -64,12 +114,11 @@ function parseSession(state: string, track: LngLat[]): HikeSession | null {
     ) {
         return null;
     }
-    const tracking = isRecord(value.tracking) ? value.tracking : {};
     const session = value as unknown as HikeSession;
     return {
         ...session,
         remindersMuted: session.remindersMuted === true,
-        tracking: { ...NO_TRACKING, ...tracking, track },
+        tracking: parseTracking(value.tracking, track),
     };
 }
 

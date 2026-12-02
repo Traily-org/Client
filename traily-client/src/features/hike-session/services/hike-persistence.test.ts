@@ -162,6 +162,29 @@ describe("hike persistence", () => {
         );
     });
 
+    it("keeps the time of a walker without a usable fix", async () => {
+        const app = await start();
+        selectHikeTrail(TRAIL);
+        startHike();
+        // In a hut: the fixes are too imprecise to count.
+        await jest.advanceTimersByTimeAsync(30 * 60_000);
+        await restart(app);
+
+        expect(getHikeSession().elapsedBeforeMs).toBeGreaterThanOrEqual(
+            30 * 60_000 - SAVE_INTERVAL_MS,
+        );
+    });
+
+    it("writes nothing while no hike runs", async () => {
+        await start();
+        selectHikeTrail(TRAIL);
+        await settle();
+        storage.save.mockClear();
+        await jest.advanceTimersByTimeAsync(30 * 60_000);
+
+        expect(storage.save).not.toHaveBeenCalled();
+    });
+
     it("forgets the hike once it ends", async () => {
         const app = await start();
         selectHikeTrail(TRAIL);

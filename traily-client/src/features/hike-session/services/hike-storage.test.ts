@@ -161,6 +161,50 @@ describe("hike storage", () => {
         expect(await storage.load("user-a")).toBeNull();
     });
 
+    it("drops the tracking fields it can't use", async () => {
+        await storage.save("user-a", hike([A]), 0);
+        await db.run("UPDATE hike SET state = ?", [
+            JSON.stringify({
+                ...hike([A], { status: "paused", runningSince: null }),
+                tracking: {
+                    lastFix: { coords: { latitude: 45 }, timestamp: 1 },
+                    position: { lng: 6, lat: 45 },
+                    rejoinPoint: [6.1],
+                    offTrailSince: "now",
+                    offTrail: "yes",
+                    distanceM: null,
+                    progressM: "10",
+                    heading: 90,
+                },
+            }),
+        ]);
+        const loaded = await storage.load("user-a");
+
+        expect(loaded?.tracking).toEqual({
+            ...NO_TRACKING,
+            heading: 90,
+            track: [A],
+        });
+    });
+
+    it("gives every tracking field back", async () => {
+        const paused = hike([A, B], { status: "paused", runningSince: null });
+        paused.tracking = {
+            ...paused.tracking,
+            routeLengthM: 2_000,
+            offTrail: true,
+            distanceToRouteM: 35,
+            rejoinPoint: C,
+            offTrailSince: 900,
+            streak: 2,
+            position: B,
+            heading: 45,
+        };
+        await storage.save("user-a", paused, 0);
+
+        expect(await storage.load("user-a")).toEqual(paused);
+    });
+
     it("fills in what an older version didn't save", async () => {
         await storage.save("user-a", hike([A]), 0);
         await db.run("UPDATE hike SET state = ?", [
