@@ -64,6 +64,21 @@ tasks:
         cmds:
             - pnpm test:coverage
 
+    e2e:mocks:
+        desc: serve the mocked API for the E2E tests (Microcks in Docker), once its answers match the backend's contract
+        cmds:
+            - node e2e/mocks/microcks.mjs start
+
+    e2e:mocks:stop:
+        desc: stop the mocked API
+        cmds:
+            - node e2e/mocks/microcks.mjs stop
+
+    e2e:contract:
+        desc: check the mocked answers against the backend's OpenAPI contract (no emulator needed)
+        cmds:
+            - node e2e/mocks/microcks.mjs check
+
     docker:dev:
         desc: run the Expo dev server in Docker, removing the container on stop
         cmds:
