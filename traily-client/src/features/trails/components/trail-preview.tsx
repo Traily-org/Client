@@ -21,11 +21,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ENTER_DURATION, TRANSITION } from "@/constants/motion";
-import { withAlpha } from "@/constants/theme-colors";
-import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { useTrailDetails } from "../hooks/use-trail-details";
-import { TrailCard } from "./trail-card";
+import { TrailPreviewCard } from "./trail-preview-card";
 
 const GAP = 12;
 /**
@@ -349,22 +347,15 @@ function CarouselCard({
     accessibilityActions,
     onAccessibilityAction,
 }: CarouselCardProps) {
-    const colors = useThemeColors();
     const trail = useTrailDetails(trailId);
     if (!trail) return null;
     return (
         <View
-            style={[
-                styles.card,
-                {
-                    boxShadow: `0px 6px 22px ${withAlpha(colors.shadow, 0.22)}`,
-                },
-                style,
-            ]}
+            style={style}
             importantForAccessibility={peeking ? "no-hide-descendants" : "auto"}
             accessibilityElementsHidden={peeking}
         >
-            <TrailCard
+            <TrailPreviewCard
                 trail={trail}
                 onPress={onPress}
                 accessibilityActions={accessibilityActions}
@@ -383,6 +374,5 @@ const styles = StyleSheet.create({
         right: 0,
         pointerEvents: "box-none",
     },
-    card: { borderRadius: 22 },
     neighbor: { position: "absolute", top: 0 },
 });

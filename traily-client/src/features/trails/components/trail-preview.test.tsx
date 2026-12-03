@@ -42,7 +42,8 @@ function actionNames(): string[] {
 describe("TrailPreview", () => {
     it("opens the trail sheet on a tap, with no close button left", () => {
         const { onOpen } = renderPreview("semnoz");
-        expect(previewed()).toHaveProp("accessibilityLabel", nameOf("semnoz"));
+        const label: string = previewed().props.accessibilityLabel;
+        expect(label.startsWith(`${nameOf("semnoz")}, `)).toBe(true);
         fireEvent.press(previewed());
         expect(onOpen).toHaveBeenCalledWith("semnoz");
     });
