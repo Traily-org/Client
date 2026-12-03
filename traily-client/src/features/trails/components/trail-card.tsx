@@ -1,7 +1,9 @@
 import { Image } from "expo-image";
+import type { ComponentType } from "react";
 import {
     type AccessibilityActionEvent,
     type AccessibilityActionInfo,
+    type ColorValue,
     StyleSheet,
     Text,
     View,
@@ -10,14 +12,21 @@ import {
 import { GlassButton } from "@/components/glass-button";
 import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
+import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { formatDistance, formatDuration } from "../services/trail-format";
 import type { Trail } from "../types";
 import { DIFFICULTY } from "./trail-difficulty";
+import {
+    DifficultyGlyph,
+    DistanceGlyph,
+    DurationGlyph,
+    ElevationGlyph,
+} from "./trail-glyphs";
 
 const RADIUS = 22;
-const COVER_SIZE = 80;
+const COVER_WIDTH = 80;
 /**
  * Larger system text sizes stop here, so that the name and the figures
  * still fit on the card.
@@ -34,9 +43,9 @@ interface TrailCardProps {
 
 /**
  * Glass card of a trail, read at a glance, in the search results and the
- * preview of a trail touched on the map: the photo with the difficulty on
- * it, the name, then distance, elevation gain and duration, each with its
- * label. The trail sheet tells the rest.
+ * preview of a trail touched on the map: the photo with the difficulty's
+ * shape in its corner, the name, then distance, elevation gain and
+ * duration, each with its icon, and the difficulty again in words. The trail sheet tells the rest.
  */
 export function TrailCard({
     trail,
@@ -48,25 +57,33 @@ export function TrailCard({
     const { ink, inkMuted } = useGlassColors();
     const difficulty = DIFFICULTY[trail.difficulty];
 
-    const figures = [
+    const figures: {
+        Glyph: ComponentType<{ size: number; color: ColorValue }>;
+        value: string;
+        spoken: string;
+    }[] = [
         {
-            label: "Distance",
+            Glyph: DistanceGlyph,
             value: formatDistance(trail.distanceKm),
             spoken: formatDistance(trail.distanceKm),
         },
         {
-            label: "Dénivelé",
+            Glyph: ElevationGlyph,
             value: `${trail.elevationGainM} m`,
             spoken: `${trail.elevationGainM} m de dénivelé positif`,
         },
     ];
     if (trail.durationMin !== null) {
         const duration = formatDuration(trail.durationMin);
-        figures.push({ label: "Durée", value: duration, spoken: duration });
+        figures.push({
+            Glyph: DurationGlyph,
+            value: duration,
+            spoken: duration,
+        });
     }
     const accessibilityLabel = [
         trail.name,
-        difficulty.label,
+        `difficulté ${difficulty.label.toLowerCase()}`,
         ...figures.map((figure) => figure.spoken),
     ].join(", ");
 
@@ -101,21 +118,21 @@ export function TrailCard({
                     contentFit="cover"
                     transition={200}
                 />
+                {/* A marker on a post: fixed colors, on any photo. */}
                 <View
                     style={[
-                        styles.difficulty,
-                        { backgroundColor: colors[difficulty.tint] },
+                        styles.marker,
+                        {
+                            backgroundColor: mapOverlayColors.surface,
+                            boxShadow: `0px 1px 2px ${withAlpha(mapOverlayColors.shadow, 0.2)}`,
+                        },
                     ]}
                 >
-                    <Text
-                        style={[
-                            styles.difficultyText,
-                            { color: colors[difficulty.color] },
-                        ]}
-                        maxFontSizeMultiplier={MAX_FONT_SCALE}
-                    >
-                        {difficulty.label}
-                    </Text>
+                    <DifficultyGlyph
+                        difficulty={trail.difficulty}
+                        size={11}
+                        color={mapOverlayColors[difficulty.color]}
+                    />
                 </View>
             </View>
             <View style={styles.body}>
@@ -128,23 +145,36 @@ export function TrailCard({
                 >
                     {trail.name}
                 </Text>
-                <View style={styles.figures}>
-                    {figures.map((figure) => (
-                        <View key={figure.label}>
+                {/* Wraps rather than cutting, should the card be too narrow. */}
+                <View style={styles.row}>
+                    {figures.map(({ Glyph, value }) => (
+                        <View key={value} style={styles.inline}>
+                            <Glyph size={15} color={inkMuted} />
                             <Text
                                 style={[styles.value, { color: ink }]}
                                 maxFontSizeMultiplier={MAX_FONT_SCALE}
                             >
-                                {figure.value}
-                            </Text>
-                            <Text
-                                style={[styles.label, { color: inkMuted }]}
-                                maxFontSizeMultiplier={MAX_FONT_SCALE}
-                            >
-                                {figure.label}
+                                {value}
                             </Text>
                         </View>
                     ))}
+                    {/* Recalls what the photo's marker means. */}
+                    <View style={styles.inline}>
+                        <DifficultyGlyph
+                            difficulty={trail.difficulty}
+                            size={11}
+                            color={colors[difficulty.color]}
+                        />
+                        <Text
+                            style={[
+                                styles.difficulty,
+                                { color: colors[difficulty.color] },
+                            ]}
+                            maxFontSizeMultiplier={MAX_FONT_SCALE}
+                        >
+                            {difficulty.label}
+                        </Text>
+                    </View>
                 </View>
             </View>
         </GlassButton>
@@ -154,31 +184,38 @@ export function TrailCard({
 const styles = StyleSheet.create({
     card: {
         flexDirection: "row",
-        alignItems: "center",
         gap: 12,
         padding: 10,
     },
+    // As tall as the card, at least square.
     cover: {
-        width: COVER_SIZE,
-        height: COVER_SIZE,
+        width: COVER_WIDTH,
+        minHeight: COVER_WIDTH,
         borderRadius: 16,
         overflow: "hidden",
         alignItems: "center",
         justifyContent: "center",
     },
-    difficulty: {
+    marker: {
         position: "absolute",
+        top: 5,
         left: 5,
-        bottom: 5,
-        paddingHorizontal: 7,
-        paddingVertical: 2,
-        borderRadius: 8,
+        width: 17,
+        height: 17,
+        borderRadius: 8.5,
+        alignItems: "center",
+        justifyContent: "center",
     },
-    difficultyText: { fontSize: 11, fontWeight: "700" },
-    body: { flex: 1, gap: 8 },
+    body: { flex: 1, gap: 8, justifyContent: "center" },
     name: { fontSize: 16, fontWeight: "700", lineHeight: 20 },
-    // Wraps rather than cutting a figure, should the card be too narrow.
-    figures: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },
-    value: { fontSize: 15, fontWeight: "700" },
-    label: { fontSize: 11 },
+    row: {
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: 12,
+        rowGap: 4,
+    },
+    inline: { flexDirection: "row", alignItems: "center", gap: 4 },
+    value: { fontSize: 14, fontWeight: "700" },
+    difficulty: { fontSize: 13, fontWeight: "600" },
 });

@@ -25,18 +25,15 @@ const TRAIL: Trail = {
 };
 
 describe("TrailCard", () => {
-    it("shows the name, difficulty and figures with their labels", () => {
+    it("shows the name, difficulty and figures", () => {
         render(<TrailCard trail={TRAIL} onPress={jest.fn()} />);
 
         for (const text of [
             "Tour du Semnoz",
-            "Moyen",
             "8,4 km",
-            "Distance",
             "620 m",
-            "Dénivelé",
             "3 h 10",
-            "Durée",
+            "Moyen",
         ]) {
             expect(screen.getByText(text)).toBeTruthy();
         }
@@ -51,7 +48,7 @@ describe("TrailCard", () => {
                 onPress={jest.fn()}
             />,
         );
-        expect(screen.queryByText("Durée")).toBeNull();
+        expect(screen.queryByText("3 h 10")).toBeNull();
     });
 
     it("reads everything in one label, and opens without a haptic tick", () => {
@@ -61,7 +58,7 @@ describe("TrailCard", () => {
         const card = screen.getByRole("button");
         expect(card).toHaveProp(
             "accessibilityLabel",
-            "Tour du Semnoz, Moyen, 8,4 km, 620 m de dénivelé positif, 3 h 10",
+            "Tour du Semnoz, difficulté moyen, 8,4 km, 620 m de dénivelé positif, 3 h 10",
         );
         fireEvent(card, "pressIn");
         fireEvent.press(card);
