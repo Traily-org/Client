@@ -37,6 +37,7 @@ export type {
     HikeOrientation,
     MapHike,
     MapHikePosition,
+    FramedTrail,
     MapTrail,
     PhotoPin,
     TrailRouteMapProps,

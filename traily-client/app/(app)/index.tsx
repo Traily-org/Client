@@ -89,7 +89,7 @@ export default function MapScreen() {
                 trails={mapTrails.trails}
                 highlightedTrailId={hike.trail?.id}
                 focusedTrailId={mapTrails.focusedTrailId}
-                framedTrailId={mapTrails.framedTrailId}
+                framedTrail={mapTrails.framedTrail}
                 pins={mapTrails.pins}
                 onPressPin={mapTrails.viewPin}
                 onViewportChange={mapTrails.updateViewport}

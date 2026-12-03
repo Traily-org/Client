@@ -19,8 +19,8 @@ import type { LngLat } from "../types";
  * back with `recenter`, or each time the hike starts or resumes. Dragging
  * the map moves the camera on the route's rail until dragged off it; it
  * then stays free until `rejoinRail` (or `recenter`). The map turns towards
- * the way ahead or north up (`orientation`), as the compass button sets it:
- * see `pressCompass`. Feeds the
+ * the way ahead or north up (`orientation`), as the compass button sets it
+ * (see `pressCompass`); each hike starts towards the way ahead. Feeds the
  * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
  * leaves or rejoins the route, and now and then on a long detour. Keeps
  * offers to keep the map along the picked trail for offline use.
@@ -34,6 +34,12 @@ export function useHikeMap(route: LngLat[] | undefined) {
     const [orientation, setOrientation] = useState<HikeOrientation>("heading");
     // Bumped by the compass outside a running hike: north up.
     const [northRequest, setNorthRequest] = useState(0);
+    // Each hike starts towards the way ahead, whatever the last one ended on.
+    const [wasActive, setWasActive] = useState(active);
+    if (active !== wasActive) {
+        setWasActive(active);
+        if (active) setOrientation("heading");
+    }
     const [wasRunning, setWasRunning] = useState(running);
     if (running !== wasRunning) {
         setWasRunning(running);
@@ -92,10 +98,9 @@ export function useHikeMap(route: LngLat[] | undefined) {
         canRejoinRail: canRecenter && !onRail,
         stopFollowing: () => setFollowing(false),
         recenter,
-        /** The compass button shows while the hike runs. */
         /**
-         * Orientation the compass shows and switches: only while the hike
-         * runs, null otherwise.
+         * Orientation the compass, always shown, switches: only while the
+         * hike runs, null otherwise (it then turns the map north up).
          */
         compassOrientation: hike !== undefined && running ? orientation : null,
         /** Turns the map north up, outside a running hike. */

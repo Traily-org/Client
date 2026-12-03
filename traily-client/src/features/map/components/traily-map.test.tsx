@@ -167,6 +167,24 @@ describe("TrailyMap", () => {
         expect(lastProps("SymbolLayer", contours).existing).toBe(true);
     });
 
+    it("waits for a base map's style shown again before it had loaded", () => {
+        renderMap();
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+
+        // Satellite, relief, then satellite again before relief has loaded:
+        // the satellite style reloads.
+        act(() => setBatterySaverPreference("on"));
+        mapbox.mock.props.mockClear();
+        act(() => setBatterySaverPreference("off"));
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/satellite-streets-v12",
+        );
+        expect(rendered("SymbolLayer")).toBe(false);
+
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(rendered("SymbolLayer")).toBe(true);
+    });
+
     it("switches to the relief map picked in the settings", () => {
         renderMap();
         act(() => setMapMode("topo"));
@@ -334,7 +352,7 @@ describe("TrailyMap", () => {
     });
 
     it("frames the picked trail once the map is loaded", () => {
-        renderMap({ trails: [TRAIL], framedTrailId: "semnoz" });
+        renderMap({ trails: [TRAIL], framedTrail: { trailId: "semnoz" } });
         expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
         act(() => lastProps("MapView").onDidFinishLoadingMap());
         expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
@@ -342,6 +360,21 @@ describe("TrailyMap", () => {
                 bounds: { ne: [6.2, 45.9], sw: [6.1, 45.8] },
             }),
         );
+    });
+
+    it("frames the same trail again for a new request", () => {
+        const { rerender } = renderMap({
+            trails: [TRAIL],
+            framedTrail: { trailId: "semnoz" },
+        });
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        mapbox.mock.camera.setCamera.mockClear();
+
+        // e.g. swiped to, moved away, then picked for the hike.
+        rerender(
+            <TrailyMap trails={[TRAIL]} framedTrail={{ trailId: "semnoz" }} />,
+        );
+        expect(mapbox.mock.camera.setCamera).toHaveBeenCalledTimes(1);
     });
 
     it("pins photos and marks the focused trail's end", () => {

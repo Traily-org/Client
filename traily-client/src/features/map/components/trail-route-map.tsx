@@ -6,12 +6,12 @@ import {
     MarkerView,
     ShapeSource,
 } from "@rnmapbox/maps";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 
 import { useBatterySaver } from "@/hooks/use-battery-saver";
 import { useThemeColors } from "@/hooks/use-theme-colors";
-import { getBounds, padBounds } from "@/utils/bounds";
+import { type Bounds, getBounds } from "@/utils/bounds";
 
 import { MapboxTerrain } from "./mapbox-terrain";
 import { PhotoPinMarker, ROUTE_MAP_PADDING } from "./photo-pin-marker";
@@ -39,10 +39,25 @@ function mapboxReady(): boolean {
 }
 
 /**
- * How far past the route's box the camera may go: room for the framing's
- * padding, whether Mapbox bounds the camera's center or the whole view.
+ * How far past the route's box the camera may go, as a share of its longer
+ * side: room for the framing's padding, whether Mapbox bounds the camera's
+ * center or the whole view.
  */
 const MAX_BOUNDS_MARGIN = 0.75;
+
+/**
+ * Where the camera may go: the route's box with the same margin on every
+ * side, so that a straight route (north to south, say) can still be panned
+ * beside, and framed with its padding.
+ */
+function cameraBounds([west, south, east, north]: Bounds): Bounds {
+    // A degree of longitude shrinks with the latitude.
+    const shrink = Math.cos((((south + north) / 2) * Math.PI) / 180);
+    const margin =
+        Math.max((east - west) * shrink, north - south) * MAX_BOUNDS_MARGIN;
+    const sideways = margin / shrink;
+    return [west - sideways, south - margin, east + sideways, north + margin];
+}
 
 const NO_SAFE_AREA = { top: 0, bottom: 0 };
 
@@ -71,8 +86,35 @@ export function TrailRouteMap({
     // widest view allowed.
     const [fitZoom, setFitZoom] = useState<number | undefined>(undefined);
     const framingRef = useRef(false);
+    // Zoom the framing moved the camera to, before the map stands still.
+    const framedZoomRef = useRef<number | undefined>(undefined);
+    const [frameRequest, setFrameRequest] = useState(0);
     const loadedRef = useRef(false);
     const sizeRef = useRef({ width: 0, height: 0 });
+
+    const box = getBounds([...route, ...pins.map((pin) => pin.lngLat)]);
+    const [west, south, east, north] = box;
+    const bounds = { ne: [east, north], sw: [west, south] };
+    const [maxWest, maxSouth, maxEast, maxNorth] = cameraBounds(box);
+    const padding = {
+        paddingTop: ROUTE_MAP_PADDING.top + safeArea.top,
+        paddingRight: ROUTE_MAP_PADDING.right,
+        paddingBottom: ROUTE_MAP_PADDING.bottom + safeArea.bottom,
+        paddingLeft: ROUTE_MAP_PADDING.left,
+    };
+
+    // After the render that lifted the old widest view: still on the
+    // camera, it would hold it at the old zoom.
+    const moveToFraming = useEffectEvent(() => {
+        cameraRef.current?.setCamera({
+            bounds,
+            padding,
+            animationDuration: 0,
+        });
+    });
+    useEffect(() => {
+        if (frameRequest > 0) moveToFraming();
+    }, [frameRequest]);
 
     if (!mapboxReady()) {
         return (
@@ -95,19 +137,6 @@ export function TrailRouteMap({
         );
     }
 
-    const box = getBounds([...route, ...pins.map((pin) => pin.lngLat)]);
-    const [west, south, east, north] = box;
-    const bounds = { ne: [east, north], sw: [west, south] };
-    const [maxWest, maxSouth, maxEast, maxNorth] = padBounds(
-        box,
-        MAX_BOUNDS_MARGIN,
-    );
-    const padding = {
-        paddingTop: ROUTE_MAP_PADDING.top + safeArea.top,
-        paddingRight: ROUTE_MAP_PADDING.right,
-        paddingBottom: ROUTE_MAP_PADDING.bottom + safeArea.bottom,
-        paddingLeft: ROUTE_MAP_PADDING.left,
-    };
     // iOS counts the logo's margins from the safe area, Android from the
     // screen's edge.
     const logoBottom = 8 + (Platform.OS === "android" ? safeArea.bottom : 0);
@@ -116,12 +145,15 @@ export function TrailRouteMap({
     // whenever that size changes (a sheet still opening, a rotation).
     function frame() {
         framingRef.current = true;
+        framedZoomRef.current = undefined;
         setFitZoom(undefined);
-        cameraRef.current?.setCamera({
-            bounds,
-            padding,
-            animationDuration: 0,
-        });
+        setFrameRequest((count) => count + 1);
+    }
+
+    /** The framing's zoom becomes the widest view allowed. */
+    function endFraming(zoom: number | undefined) {
+        framingRef.current = false;
+        setFitZoom(zoom);
     }
 
     return (
@@ -152,10 +184,18 @@ export function TrailRouteMap({
                     loadedRef.current = true;
                     frame();
                 }}
-                onMapIdle={(state) => {
+                onCameraChanged={(state) => {
                     if (!framingRef.current) return;
-                    framingRef.current = false;
-                    setFitZoom(state.properties.zoom);
+                    // A finger moved the map before it stood still: the
+                    // framing's zoom, not the finger's, is the widest view.
+                    if (state.gestures.isGestureActive) {
+                        endFraming(framedZoomRef.current);
+                    } else {
+                        framedZoomRef.current = state.properties.zoom;
+                    }
+                }}
+                onMapIdle={(state) => {
+                    if (framingRef.current) endFraming(state.properties.zoom);
                 }}
             >
                 <Camera

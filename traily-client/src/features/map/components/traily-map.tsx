@@ -282,7 +282,7 @@ export function TrailyMap({
     trails = NO_TRAILS,
     highlightedTrailId,
     focusedTrailId,
-    framedTrailId,
+    framedTrail,
     pins = NO_PINS,
     onPressTrail,
     onPressPin,
@@ -312,6 +312,13 @@ export function TrailyMap({
     // only touched then: an `existing` layer missing from the style on show
     // makes @rnmapbox/maps build a layer without a source, and crash.
     const [styledMode, setStyledMode] = useState<MapMode | null>(null);
+    // A new base map reloads the style, even one shown before: e.g.
+    // satellite, relief, then satellite again before relief has loaded.
+    const [shownMode, setShownMode] = useState(mode);
+    if (shownMode !== mode) {
+        setShownMode(mode);
+        setStyledMode(null);
+    }
     // Read by the walker's arrow on every frame, without a render.
     const mapBearing = useSharedValue(0);
     // Whether a finger moved the camera since the map last stood still.
@@ -336,8 +343,8 @@ export function TrailyMap({
 
     const frameTrailOnce = useEffectEvent(frameTrail);
     useEffect(() => {
-        if (mapReady && framedTrailId) frameTrailOnce(framedTrailId);
-    }, [framedTrailId, mapReady]);
+        if (mapReady && framedTrail) frameTrailOnce(framedTrail.trailId);
+    }, [framedTrail, mapReady]);
 
     // The compass: north up, the camera staying where it is. A running
     // hike's camera turns the map itself.

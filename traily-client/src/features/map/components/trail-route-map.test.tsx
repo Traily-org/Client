@@ -20,6 +20,11 @@ function lastProps(name: string) {
     return props as Record<string, unknown> & {
         onDidFinishLoadingMap: () => void;
         onMapIdle: (state: { properties: { zoom: number } }) => void;
+        onCameraChanged: (state: {
+            properties: { zoom: number };
+            gestures: { isGestureActive: boolean };
+        }) => void;
+        maxBounds: { ne: [number, number]; sw: [number, number] };
     };
 }
 
@@ -71,6 +76,62 @@ describe("TrailRouteMap", () => {
         expect(mapbox.mock.camera.setCamera).toHaveBeenCalledTimes(1);
         // The widest view is read again from the new framing.
         expect(lastProps("Camera").minZoomLevel).toBeUndefined();
+    });
+
+    it("lifts the old widest view before framing a smaller map", () => {
+        render(<TrailRouteMap route={ROUTE} />);
+        resize(400, 800);
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        act(() => lastProps("MapView").onMapIdle({ properties: { zoom: 13 } }));
+        expect(lastProps("Camera").minZoomLevel).toBe(13);
+
+        // What the camera holds when the framing moves it.
+        const heldAt: unknown[] = [];
+        mapbox.mock.camera.setCamera.mockImplementation(() => {
+            heldAt.push(lastProps("Camera").minZoomLevel);
+        });
+        resize(300, 200);
+        expect(heldAt).toEqual([undefined]);
+        mapbox.mock.camera.setCamera.mockReset();
+    });
+
+    it("keeps the framing's zoom as the widest view, even if a finger moved first", () => {
+        render(<TrailRouteMap route={ROUTE} />);
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        act(() =>
+            lastProps("MapView").onCameraChanged({
+                properties: { zoom: 11 },
+                gestures: { isGestureActive: false },
+            }),
+        );
+        // A pinch before the tiles have loaded and the map stands still.
+        act(() =>
+            lastProps("MapView").onCameraChanged({
+                properties: { zoom: 15 },
+                gestures: { isGestureActive: true },
+            }),
+        );
+        act(() => lastProps("MapView").onMapIdle({ properties: { zoom: 15 } }));
+        expect(lastProps("Camera").minZoomLevel).toBe(11);
+    });
+
+    it("lets a straight route be panned beside it", () => {
+        // Due north: a box with no width.
+        render(
+            <TrailRouteMap
+                route={[
+                    [6.1, 45.8],
+                    [6.1, 45.9],
+                ]}
+            />,
+        );
+        const { ne, sw } = lastProps("Camera").maxBounds;
+        // 0.075° of latitude, as much on the ground sideways.
+        expect(ne[1] - 45.9).toBeCloseTo(0.075);
+        expect(6.1 - sw[0]).toBeCloseTo(
+            0.075 / Math.cos((45.85 * Math.PI) / 180),
+        );
+        expect(ne[0] - 6.1).toBeCloseTo(6.1 - sw[0]);
     });
 
     it("keeps the route clear of the system bars", () => {

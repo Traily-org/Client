@@ -23,6 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { ENTER_DURATION, TRANSITION } from "@/constants/motion";
 
 import { useTrailDetails } from "../hooks/use-trail-details";
+import { swipeDismisses, swipeStep } from "../services/trail-carousel";
 import { TrailCard } from "./trail-card";
 
 const GAP = 12;
@@ -34,11 +35,6 @@ const INSET = 32;
 const CARD_GAP = 10;
 /** Movement before a drag counts as a swipe, so a tap still opens the sheet. */
 const DRAG_START = 10;
-/** Sideways drag, or flick speed, that moves on by one trail. */
-const SWIPE_DISTANCE = 60;
-/** Downward drag, or flick speed, that deselects the trail. */
-const DISMISS_DISTANCE = 60;
-const FLICK_VELOCITY = 0.4;
 /** How far a drag goes with no trail on that side, or upwards. */
 const RESISTANCE = 0.25;
 /** Where a dismissed card ends up, faded out. */
@@ -222,7 +218,7 @@ function Carousel({ order, index, onOpen, onSwipe, onClose }: CarouselProps) {
             onPanResponderRelease: (_, { dx, dy, vx, vy }) => {
                 dragging = false;
                 if (axis === "y") {
-                    if (dy > DISMISS_DISTANCE || vy > FLICK_VELOCITY) {
+                    if (swipeDismisses(dy, vy)) {
                         dragY.set(
                             withTiming(DISMISS_END, DISMISS, (finished) => {
                                 // Not when a new touch caught the card.
@@ -238,14 +234,9 @@ function Carousel({ order, index, onOpen, onSwipe, onClose }: CarouselProps) {
                     }
                     return;
                 }
-                if (
-                    Math.abs(dx) > SWIPE_DISTANCE ||
-                    Math.abs(vx) > FLICK_VELOCITY
-                ) {
-                    go(dx < 0 ? 1 : -1);
-                } else {
-                    settle();
-                }
+                const step = swipeStep(dx, vx);
+                if (step) go(step);
+                else settle();
             },
             onPanResponderTerminate: settle,
         });

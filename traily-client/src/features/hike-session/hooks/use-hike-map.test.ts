@@ -69,4 +69,18 @@ describe("useHikeMap compass", () => {
         expect(result.current.following).toBe(true);
         expect(result.current.compassOrientation).toBe("north");
     });
+
+    it("starts each hike towards the way ahead", () => {
+        const { result } = renderRunningHike();
+        act(() => result.current.pressCompass());
+        expect(result.current.compassOrientation).toBe("north");
+
+        // The hike ends north up; the next one starts.
+        act(() => endHike());
+        act(() => {
+            selectHikeTrail(TRAIL);
+            startHike();
+        });
+        expect(result.current.compassOrientation).toBe("heading");
+    });
 });

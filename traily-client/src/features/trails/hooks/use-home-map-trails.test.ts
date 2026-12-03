@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { type Bounds, getBounds } from "@/utils/bounds";
 
+import * as nearbyArea from "../services/nearby-area";
+import * as trailsService from "../services/trails-service";
 import { getTrailDetails, getTrailRoute } from "../services/trails-service";
 import { useHomeMapTrails } from "./use-home-map-trails";
 
@@ -66,14 +68,14 @@ describe("useHomeMapTrails", () => {
         act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 9 }));
         act(() => result.current.focusTrail("semnoz"));
         // A touched trail is framed by the map itself.
-        expect(result.current.framedTrailId).toBeUndefined();
+        expect(result.current.framedTrail?.trailId).toBeUndefined();
         const order = result.current.previewOrder;
         expect(order[0]).toBe("semnoz");
         expect(order.length).toBeGreaterThan(2);
 
         act(() => result.current.showNeighbor(1));
         expect(result.current.previewTrailId).toBe(order[1]);
-        expect(result.current.framedTrailId).toBe(order[1]);
+        expect(result.current.framedTrail?.trailId).toBe(order[1]);
         act(() => result.current.showNeighbor(1));
         expect(result.current.previewTrailId).toBe(order[2]);
         // The order holds while swiping, even when the map loads more trails.
@@ -90,7 +92,7 @@ describe("useHomeMapTrails", () => {
 
         act(() => result.current.closeFocus());
         expect(result.current.previewTrailId).toBeUndefined();
-        expect(result.current.framedTrailId).toBeUndefined();
+        expect(result.current.framedTrail?.trailId).toBeUndefined();
     });
 
     it("focuses the only trail left in the middle when zooming in on it", () => {
@@ -128,5 +130,46 @@ describe("useHomeMapTrails", () => {
         // Dropping the trail doesn't bring the old preview back.
         rerender({});
         expect(result.current.previewTrailId).toBeUndefined();
+    });
+
+    it("frames the trail picked right after swiping to it", () => {
+        const { result, rerender } = renderHook(
+            (props: { selectedTrailId?: string }) =>
+                useHomeMapTrails({ zoomFocus: true, ...props }),
+            { initialProps: {} },
+        );
+        act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 9 }));
+        act(() => result.current.focusTrail("semnoz"));
+        act(() => result.current.showNeighbor(1));
+        const swiped = result.current.framedTrail;
+        if (!swiped) throw new Error("the swipe framed nothing");
+
+        // The map was moved meanwhile: picking the trail frames it again.
+        rerender({ selectedTrailId: swiped.trailId });
+        expect(result.current.framedTrail?.trailId).toBe(swiped.trailId);
+        expect(result.current.framedTrail).not.toBe(swiped);
+    });
+
+    it("frames a trail swiped to once the map loaded another area", () => {
+        const { result } = renderHook(() =>
+            useHomeMapTrails({ zoomFocus: true }),
+        );
+        act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 9 }));
+        act(() => result.current.focusTrail("semnoz"));
+        act(() => result.current.showNeighbor(1));
+        const [, near, far] = result.current.previewOrder;
+
+        // The swipes moved the map: the new area no longer has `far`.
+        jest.spyOn(nearbyArea, "nextNearbyArea").mockReturnValueOnce(ANNECY);
+        jest.spyOn(trailsService, "getTrailsInArea").mockReturnValueOnce(
+            ["semnoz", near].map((id) => getTrailRoute(id)!),
+        );
+        act(() => result.current.updateViewport({ bounds: ANNECY, zoom: 12 }));
+        expect(result.current.previewTrailId).toBe(near);
+
+        act(() => result.current.showNeighbor(1));
+        expect(result.current.previewTrailId).toBe(far);
+        expect(result.current.framedTrail?.trailId).toBe(far);
+        expect(result.current.trails.map((trail) => trail.id)).toContain(far);
     });
 });

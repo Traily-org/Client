@@ -17,6 +17,11 @@ export interface MapTrail {
 }
 
 /** Shared by the native and web `TrailyMap`, which must expose the same API. */
+/** A request to frame a trail: a new object frames it again. */
+export interface FramedTrail {
+    trailId: string;
+}
+
 export interface TrailyMapProps {
     /**
      * Extra space kept clear above the bottom safe area for the map chrome
@@ -37,10 +42,11 @@ export interface TrailyMapProps {
      */
     focusedTrailId?: string;
     /**
-     * Framed each time it changes, e.g. the trail picked for the hike, which
-     * may be anywhere when picked from the search.
+     * Trail to frame, e.g. the one picked for the hike, which may be
+     * anywhere when picked from the search. Framed each time a new object
+     * comes, even for the same trail.
      */
-    framedTrailId?: string;
+    framedTrail?: FramedTrail;
     /** Photo thumbnails pinned on the map, e.g. the focused trail's spots. */
     pins?: PhotoPin[];
     /** Touching a pin, e.g. to show its photo in large. */

@@ -108,7 +108,7 @@ export function TrailyMap({
     trails = NO_TRAILS,
     highlightedTrailId,
     focusedTrailId,
-    framedTrailId,
+    framedTrail,
     pins = NO_PINS,
     onPressTrail,
     onPressPin,
@@ -328,8 +328,8 @@ export function TrailyMap({
     }, [hikeData]);
 
     useEffect(() => {
-        if (framedTrailId) frameTrail(framedTrailId);
-    }, [framedTrailId]);
+        if (framedTrail) frameTrail(framedTrail.trailId);
+    }, [framedTrail]);
 
     // The compass: north up, the camera staying where it is. A running
     // hike's camera turns the map itself.

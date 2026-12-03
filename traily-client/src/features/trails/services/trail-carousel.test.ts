@@ -1,5 +1,5 @@
 import type { TrailRoute } from "../types";
-import { carouselOrder } from "./trail-carousel";
+import { carouselOrder, swipeDismisses, swipeStep } from "./trail-carousel";
 
 /** Short trail around `[lng, lat]`. */
 function trail(id: string, lng: number, lat: number): TrailRoute {
@@ -37,5 +37,32 @@ describe("carouselOrder", () => {
 
     it("is empty when the anchor is not loaded", () => {
         expect(carouselOrder(TRAILS, "gone")).toEqual([]);
+    });
+});
+
+describe("swipeStep", () => {
+    it("moves on the way the preview was dragged, far enough", () => {
+        expect(swipeStep(-80, 0)).toBe(1);
+        expect(swipeStep(80, 0)).toBe(-1);
+        expect(swipeStep(-30, 0)).toBeNull();
+    });
+
+    it("follows a flick, even against the drag before it", () => {
+        // 30 points left, then a quick flick to the right.
+        expect(swipeStep(-30, 1.2)).toBe(-1);
+        expect(swipeStep(-90, 1.2)).toBe(-1);
+        expect(swipeStep(20, -0.8)).toBe(1);
+    });
+});
+
+describe("swipeDismisses", () => {
+    it("deselects on a drag down far enough, or a flick down", () => {
+        expect(swipeDismisses(80, 0)).toBe(true);
+        expect(swipeDismisses(20, 0.9)).toBe(true);
+        expect(swipeDismisses(30, 0)).toBe(false);
+    });
+
+    it("keeps the trail when flicked back up", () => {
+        expect(swipeDismisses(80, -0.9)).toBe(false);
     });
 });

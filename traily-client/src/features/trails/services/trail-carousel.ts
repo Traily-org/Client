@@ -42,3 +42,28 @@ export function carouselOrder(
         .map((trail) => trail.id);
     return [anchorId, ...others];
 }
+
+/** Sideways drag, or downward one, that moves on or deselects the trail. */
+const SWIPE_DISTANCE = 60;
+/** Finger speed, in points per ms, that makes a flick of a short drag. */
+const FLICK_VELOCITY = 0.4;
+
+/**
+ * Where a sideways drag of the preview, let go after `dx` points at speed
+ * `vx`, moves on: the next trail (1), the previous one (-1), or none. A
+ * flick goes the way the finger last moved, whatever the drag before it.
+ */
+export function swipeStep(dx: number, vx: number): 1 | -1 | null {
+    if (Math.abs(vx) > FLICK_VELOCITY) return vx < 0 ? 1 : -1;
+    if (Math.abs(dx) > SWIPE_DISTANCE) return dx < 0 ? 1 : -1;
+    return null;
+}
+
+/**
+ * Whether a downward drag of the preview, let go after `dy` points at speed
+ * `vy`, deselects the trail: a flick down does, a flick back up doesn't.
+ */
+export function swipeDismisses(dy: number, vy: number): boolean {
+    if (Math.abs(vy) > FLICK_VELOCITY) return vy > 0;
+    return dy > SWIPE_DISTANCE;
+}
