@@ -9,7 +9,7 @@ name: Lancement, connexion et carte
 # The first bundle takes a while.
 - extendedWaitUntil:
       visible: "Connexion"
-      timeout: 180000
+      timeout: 300000
 - tapOn:
       id: login-email
 - inputText: e2e@traily.dev

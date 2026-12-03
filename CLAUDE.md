@@ -48,7 +48,7 @@ Unique client de la plateforme : UI, fonctions natives (GPS foreground/backgroun
 | Styles                              | NativeWind 4.2.6 + Tailwind 3.4 (`className`) ; couleurs par rôles (`bg-surface`, `text-foreground-muted`…), clair/sombre, définies dans `src/constants/theme-colors.ts`                                                                     |
 | Carte                               | `@rnmapbox/maps` 10 (natif) : styles Mapbox (`outdoors-v12`, `satellite-streets-v12`) et terrain 3D (`mapbox-terrain-dem-v1`), facturé au nombre d'utilisateurs actifs par mois au-delà du quota gratuit ; `maplibre-gl` 6 (web, développement seulement) sur fonds MapTiler (`topo-v2`, `hybrid` avec ombrage du relief par `terrain-rgb-v2` et courbes de niveau `contours-v2`), plan gratuit |
 | Build natif                         | development build EAS (`expo-dev-client`, `eas.json`), tâches `task build:*` qui ne reconstruisent qu'à changement d'empreinte native (`@expo/fingerprint`)             |
-| Qualité                             | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Jest + jest-expo et React Native Testing Library, CI GitHub Actions (`.github/workflows/ci.yml`) |
+| Qualité                             | ESLint 9 (flat config `eslint-config-expo`), Prettier 3 + `prettier-plugin-tailwindcss`, Jest + jest-expo et React Native Testing Library, Maestro + Microcks pour les tests E2E (hors CI), CI GitHub Actions (`.github/workflows/ci.yml`) |
 | Paquets                             | pnpm uniquement (`packageManager: pnpm@10.13.1`) ; overrides et règles de build dans `pnpm-workspace.yaml`                                                               |
 | Dev local                           | Docker (`node:22-alpine`, Metro sur le port 8081) + Taskfile (go-task)                                                                                                   |
 | Prévus (ADR), pas encore installés  | Zustand, expo-location + expo-task-manager, expo-camera, expo-image-picker, expo-sqlite, expo-secure-store                                                 |
@@ -62,6 +62,7 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage   # les 4
 pnpm test                                                                # tests seuls, sans couverture
 pnpm exec jest src/chemin/fichier.test.ts                                # un seul fichier de test
 pnpm exec jest -t "nom du test"                                          # un seul test
+task e2e:contract                                                        # réponses simulées des tests E2E encore conformes au contrat du backend ?
 pnpm expo install <paquet>                                               # ajouter un module Expo (version alignée sur le SDK)
 pnpm expo install --check                                                # versions alignées sur le SDK 57 (--fix pour corriger)
 ```
@@ -100,6 +101,7 @@ traily-client/
     utils/bounds.ts            # boîtes [ouest, sud, est, nord] : englobante, marge, inclusion, intersection, ligne qui traverse une boîte ; type Viewport (zone + zoom)
     global.css                 # directives Tailwind + variables de polices web
   scripts/dev-build.mjs        # suivi par empreinte native des development builds (appelé par Taskfile)
+  e2e/                         # tests E2E : parcours Maestro (flows/), API simulée par Microcks et vérifiée contre l'OpenAPI du backend (mocks/) ; voir doc/e2e-tests.md
   eas.json                     # profil EAS `development`
   Dockerfile, docker-compose.yml, Taskfile.yml, .env.example   # environnement de dev
 ```
