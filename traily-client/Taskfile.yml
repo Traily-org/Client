@@ -79,6 +79,23 @@ tasks:
         cmds:
             - node e2e/mocks/microcks.mjs check
 
+    e2e:start:
+        desc: start the dev server against the mocked API (the cache is cleared, or the bundle keeps the previous API URL)
+        interactive: true
+        cmds:
+            - EXPO_PUBLIC_API_URL=http://localhost:8585/rest-valid/Traily+API/1.0.0 pnpm start --clear
+
+    e2e:run:
+        desc: run the E2E flows on the connected Android device (needs e2e:mocks and e2e:start)
+        vars:
+            ADB: '{{.ADB | default "adb"}}'
+            MAESTRO: '{{.MAESTRO | default "maestro"}}'
+        cmds:
+            # The device reaches Metro and the mocked API on its own localhost.
+            - "{{.ADB}} reverse tcp:8081 tcp:8081"
+            - "{{.ADB}} reverse tcp:8585 tcp:8585"
+            - "{{.MAESTRO}} test --test-output-dir .expo/e2e e2e/flows"
+
     docker:dev:
         desc: run the Expo dev server in Docker, removing the container on stop
         cmds:
