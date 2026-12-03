@@ -23,7 +23,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { ENTER_DURATION, TRANSITION } from "@/constants/motion";
 
 import { useTrailDetails } from "../hooks/use-trail-details";
-import { TrailPreviewCard } from "./trail-preview-card";
+import { TrailCard } from "./trail-card";
 
 const GAP = 12;
 /**
@@ -355,7 +355,7 @@ function CarouselCard({
             importantForAccessibility={peeking ? "no-hide-descendants" : "auto"}
             accessibilityElementsHidden={peeking}
         >
-            <TrailPreviewCard
+            <TrailCard
                 trail={trail}
                 onPress={onPress}
                 accessibilityActions={accessibilityActions}

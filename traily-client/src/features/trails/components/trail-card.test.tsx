@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 
 import type { Trail } from "../types";
-import { TrailPreviewCard } from "./trail-preview-card";
+import { TrailCard } from "./trail-card";
 
 jest.mock("expo-haptics", () => ({
     impactAsync: jest.fn(),
@@ -24,9 +24,9 @@ const TRAIL: Trail = {
     cover: { url: "https://example.com/semnoz.jpg" },
 };
 
-describe("TrailPreviewCard", () => {
+describe("TrailCard", () => {
     it("shows the name, difficulty and figures with their labels", () => {
-        render(<TrailPreviewCard trail={TRAIL} onPress={jest.fn()} />);
+        render(<TrailCard trail={TRAIL} onPress={jest.fn()} />);
 
         for (const text of [
             "Tour du Semnoz",
@@ -40,13 +40,13 @@ describe("TrailPreviewCard", () => {
         ]) {
             expect(screen.getByText(text)).toBeTruthy();
         }
-        // The map already shows where the trail is.
+        // Left to the trail sheet.
         expect(screen.queryByText("Annecy")).toBeNull();
     });
 
     it("leaves the duration out when the trail has none", () => {
         render(
-            <TrailPreviewCard
+            <TrailCard
                 trail={{ ...TRAIL, durationMin: null }}
                 onPress={jest.fn()}
             />,
@@ -56,7 +56,7 @@ describe("TrailPreviewCard", () => {
 
     it("reads everything in one label, and opens without a haptic tick", () => {
         const onPress = jest.fn();
-        render(<TrailPreviewCard trail={TRAIL} onPress={onPress} />);
+        render(<TrailCard trail={TRAIL} onPress={onPress} />);
 
         const card = screen.getByRole("button");
         expect(card).toHaveProp(

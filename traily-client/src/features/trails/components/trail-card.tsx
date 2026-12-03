@@ -24,26 +24,26 @@ const COVER_SIZE = 80;
  */
 const MAX_FONT_SCALE = 1.3;
 
-interface TrailPreviewCardProps {
+interface TrailCardProps {
     trail: Trail;
     onPress: () => void;
-    /** Screen reader actions besides opening: the preview's swipes. */
+    /** Screen reader actions besides opening, e.g. the preview's swipes. */
     accessibilityActions?: AccessibilityActionInfo[];
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
 }
 
 /**
- * Glass card of a trail touched on the map, read at a glance: the photo with
- * the difficulty on it, the name, then distance, elevation gain and
- * duration, each with its label. The map already shows where the trail is
- * and its shape, so neither the place nor the sketch are repeated.
+ * Glass card of a trail, read at a glance, in the search results and the
+ * preview of a trail touched on the map: the photo with the difficulty on
+ * it, the name, then distance, elevation gain and duration, each with its
+ * label. The trail sheet tells the rest.
  */
-export function TrailPreviewCard({
+export function TrailCard({
     trail,
     onPress,
     accessibilityActions,
     onAccessibilityAction,
-}: TrailPreviewCardProps) {
+}: TrailCardProps) {
     const colors = useThemeColors();
     const { ink, inkMuted } = useGlassColors();
     const difficulty = DIFFICULTY[trail.difficulty];
