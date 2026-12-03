@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/glass-button";
-import { ON_GLASS } from "@/components/glass-surface";
+import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import {
     ENTER_DURATION,
@@ -69,6 +69,7 @@ export function MapControls({
 }: MapControlsProps) {
     const insets = useSafeAreaInsets();
     const router = useRouter();
+    const { ink } = useGlassColors();
     const [query, setQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     // Bumped on each opening so the results remount and cascade in again.
@@ -136,7 +137,7 @@ export function MapControls({
                         ios="person.2.fill"
                         material="group"
                         size={30}
-                        color={ON_GLASS}
+                        color={ink}
                     />
                 }
             />
@@ -150,7 +151,7 @@ export function MapControls({
                         ios="face.smiling"
                         material="sentiment_satisfied"
                         size={30}
-                        color={ON_GLASS}
+                        color={ink}
                     />
                 }
             />
@@ -217,7 +218,7 @@ export function MapControls({
                                 ios="gearshape.fill"
                                 material="settings"
                                 size={22}
-                                color={ON_GLASS}
+                                color={ink}
                             />
                         </Animated.View>
                     </GlassButton>

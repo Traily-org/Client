@@ -25,11 +25,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { GlassButton } from "@/components/glass-button";
-import {
-    GlassSurface,
-    ON_GLASS,
-    ON_GLASS_MUTED,
-} from "@/components/glass-surface";
+import { GlassSurface, useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import {
     type OfflineMapState,
@@ -38,8 +34,9 @@ import {
 } from "@/features/map";
 import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
-import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
+import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { useHikeProgress, useHikeSession } from "../hooks/use-hike-session";
 import {
@@ -61,35 +58,44 @@ import type { HikeStatus, HikeTracking } from "../types";
 const EXPANDED_WIDTH = 270;
 const COMPACT_HEIGHT = 40;
 const STOP_WIDTH = 44;
-const DANGER = mapOverlayColors.danger;
-const WARNING = mapOverlayColors.warning;
 const RESIZE_MS = 240;
 const PULSE_MS = 1800;
 /** How far the pulse ring spreads around the pill. */
 const PULSE_SPREAD = 7;
-// Orange of the Démarrer button: the pill pulses towards it before the start.
-const ACCENT = mapOverlayColors.accent;
+/** Color of a status or a state on the glass. */
+type Tone = "muted" | "success" | "warning";
+
+/** Color of each tone in the current scheme. */
+function useToneColors(): Record<Tone, string> {
+    const colors = useThemeColors();
+    const { inkMuted } = useGlassColors();
+    return {
+        muted: inkMuted,
+        success: colors.success,
+        warning: colors.warning,
+    };
+}
 
 // The time turns amber while paused, so a glance tells whether it counts.
 const STATUS: Record<
     HikeStatus,
-    { label: string; color: string; ios: SFSymbol; material: AndroidSymbol }
+    { label: string; tone: Tone; ios: SFSymbol; material: AndroidSymbol }
 > = {
     running: {
         label: "En cours",
-        color: mapOverlayColors.success,
+        tone: "success",
         ios: "figure.walk",
         material: "directions_walk",
     },
     paused: {
         label: "En pause",
-        color: mapOverlayColors.warning,
+        tone: "warning",
         ios: "pause.fill",
         material: "pause",
     },
     idle: {
         label: "Prête à partir",
-        color: ON_GLASS_MUTED,
+        tone: "muted",
         ios: "flag.fill",
         material: "flag",
     },
@@ -109,6 +115,9 @@ export function HikeStatusCard() {
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
     const offlineMapState = useOfflineMapState();
+    const colors = useThemeColors();
+    const { ink, inkMuted } = useGlassColors();
+    const tones = useToneColors();
 
     const trail = session.trail;
     if (!trail) return null;
@@ -121,6 +130,7 @@ export function HikeStatusCard() {
     }
 
     const status = STATUS[session.status];
+    const statusColor = tones[status.tone];
     const time = formatElapsed(elapsedMs);
     const distance = formatDistanceKm(distanceKm);
 
@@ -186,19 +196,22 @@ export function HikeStatusCard() {
                                 ios={status.ios}
                                 material={status.material}
                                 size={18}
-                                color={status.color}
+                                color={statusColor}
                             />
-                            <Text style={styles.title} numberOfLines={2}>
+                            <Text
+                                style={[styles.title, { color: ink }]}
+                                numberOfLines={2}
+                            >
                                 {trail.name}
                             </Text>
                             <Icon
                                 ios="chevron.up"
                                 material="expand_less"
                                 size={16}
-                                color={ON_GLASS_MUTED}
+                                color={inkMuted}
                             />
                         </Pressable>
-                        <Text style={[styles.status, { color: status.color }]}>
+                        <Text style={[styles.status, { color: statusColor }]}>
                             {status.label}
                         </Text>
 
@@ -206,7 +219,7 @@ export function HikeStatusCard() {
                             <Stat
                                 label="Temps"
                                 value={time}
-                                color={status.color}
+                                color={statusColor}
                             />
                             <Stat label="Parcouru" value={distance} />
                             <Stat
@@ -217,18 +230,23 @@ export function HikeStatusCard() {
                             />
                         </View>
 
-                        <View style={styles.track}>
+                        <View
+                            style={[
+                                styles.track,
+                                { backgroundColor: withAlpha(ink, 0.1) },
+                            ]}
+                        >
                             <View
                                 style={[
                                     styles.progress,
                                     {
                                         width: `${progressShare * 100}%`,
-                                        backgroundColor: status.color,
+                                        backgroundColor: statusColor,
                                     },
                                 ]}
                             />
                         </View>
-                        <Text style={styles.note}>
+                        <Text style={[styles.note, { color: inkMuted }]}>
                             Parcours : {formatDistanceKm(trail.distanceKm)} ·{" "}
                             {trail.elevationGainM} m D+
                         </Text>
@@ -238,9 +256,11 @@ export function HikeStatusCard() {
                                     ios={offlineMap.ios}
                                     material={offlineMap.material}
                                     size={13}
-                                    color={offlineMap.color}
+                                    color={tones[offlineMap.tone]}
                                 />
-                                <Text style={styles.note}>
+                                <Text
+                                    style={[styles.note, { color: inkMuted }]}
+                                >
                                     {offlineMap.label(offlineMapState)}
                                 </Text>
                             </View>
@@ -263,7 +283,12 @@ export function HikeStatusCard() {
                                     entering={FadeIn.duration(RESIZE_MS)}
                                     style={styles.confirm}
                                 >
-                                    <Text style={styles.confirmText}>
+                                    <Text
+                                        style={[
+                                            styles.confirmText,
+                                            { color: ink },
+                                        ]}
+                                    >
                                         Terminer la randonnée ?
                                     </Text>
                                     <View style={styles.actionRow}>
@@ -308,7 +333,9 @@ export function HikeStatusCard() {
                             ))}
                         {session.status === "idle" && (
                             <>
-                                <Text style={styles.note}>
+                                <Text
+                                    style={[styles.note, { color: inkMuted }]}
+                                >
                                     Appuie sur Démarrer pour lancer le chrono.
                                 </Text>
                                 <ActionButton
@@ -318,7 +345,7 @@ export function HikeStatusCard() {
                             </>
                         )}
                         {/* TODO(gps): drop once the fixes come from the GPS. */}
-                        <Text style={styles.note}>
+                        <Text style={[styles.note, { color: inkMuted }]}>
                             Position simulée, GPS à venir.
                         </Text>
                     </Animated.View>
@@ -328,9 +355,11 @@ export function HikeStatusCard() {
                         {session.status !== "paused" && (
                             <PillPulse
                                 color={
+                                    // Orange of the Démarrer button: the
+                                    // pill pulses towards it before the start.
                                     session.status === "idle"
-                                        ? ACCENT
-                                        : status.color
+                                        ? colors.accent
+                                        : statusColor
                                 }
                             />
                         )}
@@ -350,28 +379,49 @@ export function HikeStatusCard() {
                                     ios={status.ios}
                                     material={status.material}
                                     size={16}
-                                    color={status.color}
+                                    color={statusColor}
                                 />
                                 <Text
                                     style={[
                                         styles.time,
-                                        { color: status.color },
+                                        { color: statusColor },
                                     ]}
                                 >
                                     {time}
                                 </Text>
-                                <Text style={styles.separator}>·</Text>
-                                <Text style={styles.distance}>{distance}</Text>
+                                <Text
+                                    style={[
+                                        styles.separator,
+                                        { color: inkMuted },
+                                    ]}
+                                >
+                                    ·
+                                </Text>
+                                <Text style={[styles.distance, { color: ink }]}>
+                                    {distance}
+                                </Text>
                                 {offlinePercent && (
                                     <>
-                                        <Text style={styles.separator}>·</Text>
+                                        <Text
+                                            style={[
+                                                styles.separator,
+                                                { color: inkMuted },
+                                            ]}
+                                        >
+                                            ·
+                                        </Text>
                                         <Icon
                                             ios="arrow.down.circle"
                                             material="download"
                                             size={14}
-                                            color={ON_GLASS_MUTED}
+                                            color={inkMuted}
                                         />
-                                        <Text style={styles.download}>
+                                        <Text
+                                            style={[
+                                                styles.download,
+                                                { color: inkMuted },
+                                            ]}
+                                        >
                                             {offlinePercent}
                                         </Text>
                                     </>
@@ -398,7 +448,7 @@ const OFFLINE_MAP_TEXT: Record<
     {
         /** Given the state: the share done, the network waited for. */
         label: (state: OfflineMapState) => string;
-        color: string;
+        tone: Tone;
         ios: SFSymbol;
         material: AndroidSymbol;
     } | null
@@ -406,7 +456,7 @@ const OFFLINE_MAP_TEXT: Record<
     idle: null,
     absent: {
         label: () => "Carte pas encore disponible hors ligne",
-        color: ON_GLASS_MUTED,
+        tone: "muted",
         ios: "icloud.slash",
         material: "cloud_off",
     },
@@ -415,7 +465,7 @@ const OFFLINE_MAP_TEXT: Record<
             state.status === "downloading"
                 ? `Carte hors ligne : ${Math.floor(state.percentage)} %`
                 : "Carte hors ligne",
-        color: ON_GLASS_MUTED,
+        tone: "muted",
         ios: "arrow.down.circle",
         material: "download",
     },
@@ -424,19 +474,19 @@ const OFFLINE_MAP_TEXT: Record<
             state.status === "waiting" && state.network === "wifi"
                 ? "Carte hors ligne : en attente du Wi-Fi"
                 : "Carte hors ligne : en attente du réseau",
-        color: ON_GLASS_MUTED,
+        tone: "muted",
         ios: "wifi",
         material: "wifi",
     },
     ready: {
         label: () => "Carte disponible hors ligne",
-        color: mapOverlayColors.success,
+        tone: "success",
         ios: "checkmark.circle.fill",
         material: "offline_pin",
     },
     failed: {
         label: () => "Carte hors ligne indisponible",
-        color: WARNING,
+        tone: "warning",
         ios: "exclamationmark.circle",
         material: "error",
     },
@@ -465,13 +515,20 @@ interface OffTrailBannerProps {
  */
 function OffTrailBanner({ distance, direction, muted }: OffTrailBannerProps) {
     const { pressed, pressHandlers } = usePressed();
+    const { warning, surface } = useThemeColors();
     const where = direction ? `, sentier ${direction}` : "";
     return (
         <Animated.View
             entering={FadeInUp.duration(RESIZE_MS)}
             exiting={FadeOut.duration(RESIZE_MS)}
             layout={RESIZE}
-            style={styles.offTrail}
+            style={[
+                styles.offTrail,
+                {
+                    backgroundColor: surface,
+                    borderColor: withAlpha(warning, 0.35),
+                },
+            ]}
         >
             <View
                 accessible
@@ -483,9 +540,9 @@ function OffTrailBanner({ distance, direction, muted }: OffTrailBannerProps) {
                     ios="exclamationmark.triangle.fill"
                     material="warning"
                     size={14}
-                    color={WARNING}
+                    color={warning}
                 />
-                <Text style={styles.offTrailText}>
+                <Text style={[styles.offTrailText, { color: warning }]}>
                     Hors tracé · {distance}
                     {direction && ` · sentier ${direction}`}
                 </Text>
@@ -500,10 +557,19 @@ function OffTrailBanner({ distance, direction, muted }: OffTrailBannerProps) {
                     hitSlop={OFF_TRAIL_BUTTON_SLOP}
                     style={[
                         styles.offTrailButton,
-                        pressed && styles.offTrailButtonPressed,
+                        {
+                            backgroundColor: withAlpha(
+                                warning,
+                                pressed ? 0.24 : 0.12,
+                            ),
+                        },
                     ]}
                 >
-                    <Text style={styles.offTrailButtonLabel}>Ignorer</Text>
+                    <Text
+                        style={[styles.offTrailButtonLabel, { color: warning }]}
+                    >
+                        Ignorer
+                    </Text>
                 </Pressable>
             )}
         </Animated.View>
@@ -560,16 +626,19 @@ function PillPulse({ color }: { color: string }) {
 function Stat({
     label,
     value,
-    color = ON_GLASS,
+    color,
 }: {
     label: string;
     value: string;
     color?: string;
 }) {
+    const { ink, inkMuted } = useGlassColors();
     return (
         <View style={styles.stat}>
-            <Text style={styles.statLabel}>{label}</Text>
-            <Text style={[styles.statValue, { color }]}>{value}</Text>
+            <Text style={[styles.statLabel, { color: inkMuted }]}>{label}</Text>
+            <Text style={[styles.statValue, { color: color ?? ink }]}>
+                {value}
+            </Text>
         </View>
     );
 }
@@ -577,6 +646,8 @@ function Stat({
 /** Stop square joined to the end of the pause button. */
 function StopButton({ onPress }: { onPress: () => void }) {
     const { pressed, pressHandlers } = usePressed();
+    const { danger } = useThemeColors();
+    const { ink } = useGlassColors();
     return (
         <Pressable
             accessibilityRole="button"
@@ -586,10 +657,10 @@ function StopButton({ onPress }: { onPress: () => void }) {
             style={[
                 styles.action,
                 styles.stop,
-                pressed && styles.actionPressed,
+                { backgroundColor: withAlpha(ink, pressed ? 0.16 : 0.08) },
             ]}
         >
-            <View style={styles.stopSquare} />
+            <View style={[styles.stopSquare, { backgroundColor: danger }]} />
         </Pressable>
     );
 }
@@ -607,6 +678,11 @@ function ActionButton({
 }) {
     const danger = tone === "danger";
     const { pressed, pressHandlers } = usePressed();
+    const colors = useThemeColors();
+    const { ink } = useGlassColors();
+    // A light wash of its own color: red for danger, the glass ink otherwise.
+    const color = danger ? colors.danger : ink;
+    const fill = danger ? (pressed ? 0.22 : 0.12) : pressed ? 0.16 : 0.08;
     return (
         <Pressable
             accessibilityRole="button"
@@ -614,15 +690,11 @@ function ActionButton({
             {...pressHandlers}
             style={[
                 styles.action,
-                danger && styles.dangerAction,
-                pressed &&
-                    (danger ? styles.dangerPressed : styles.actionPressed),
+                { backgroundColor: withAlpha(color, fill) },
                 style,
             ]}
         >
-            <Text style={[styles.actionLabel, danger && styles.dangerLabel]}>
-                {label}
-            </Text>
+            <Text style={[styles.actionLabel, { color }]}>{label}</Text>
         </Pressable>
     );
 }
@@ -654,11 +726,10 @@ const styles = StyleSheet.create({
         fontWeight: "700",
         fontVariant: ["tabular-nums"],
     },
-    separator: { fontSize: 15, color: ON_GLASS_MUTED },
+    separator: { fontSize: 15 },
     distance: {
         fontSize: 15,
         fontWeight: "600",
-        color: ON_GLASS,
         fontVariant: ["tabular-nums"],
     },
     header: {
@@ -670,12 +741,11 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: 15,
         fontWeight: "700",
-        color: ON_GLASS,
     },
     status: { fontSize: 12, fontWeight: "600", marginTop: -6 },
     stats: { flexDirection: "row", gap: 16 },
     stat: { gap: 2 },
-    statLabel: { fontSize: 11, color: ON_GLASS_MUTED },
+    statLabel: { fontSize: 11 },
     statValue: {
         fontSize: 17,
         fontWeight: "700",
@@ -684,16 +754,14 @@ const styles = StyleSheet.create({
     track: {
         height: 4,
         borderRadius: 2,
-        backgroundColor: withAlpha(mapOverlayColors.foreground, 0.1),
         overflow: "hidden",
     },
     progress: { height: 4, borderRadius: 2 },
-    note: { fontSize: 11, color: ON_GLASS_MUTED },
+    note: { fontSize: 11 },
     offlineRow: { flexDirection: "row", alignItems: "center", gap: 4 },
     download: {
         fontSize: 13,
         fontWeight: "600",
-        color: ON_GLASS_MUTED,
         fontVariant: ["tabular-nums"],
     },
     action: {
@@ -701,15 +769,8 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         paddingVertical: 8,
         borderRadius: 12,
-        backgroundColor: withAlpha(mapOverlayColors.foreground, 0.08),
     },
-    actionPressed: {
-        backgroundColor: withAlpha(mapOverlayColors.foreground, 0.16),
-    },
-    actionLabel: { fontSize: 14, fontWeight: "600", color: ON_GLASS },
-    dangerAction: { backgroundColor: withAlpha(DANGER, 0.12) },
-    dangerPressed: { backgroundColor: withAlpha(DANGER, 0.22) },
-    dangerLabel: { color: DANGER },
+    actionLabel: { fontSize: 14, fontWeight: "600" },
     grow: { flex: 1 },
     actionRow: { flexDirection: "row", gap: 8 },
     joinedRow: { flexDirection: "row", gap: 2 },
@@ -723,7 +784,6 @@ const styles = StyleSheet.create({
         width: 12,
         height: 12,
         borderRadius: 2,
-        backgroundColor: DANGER,
     },
     offTrail: {
         flexDirection: "row",
@@ -735,9 +795,7 @@ const styles = StyleSheet.create({
         paddingVertical: 4,
         minHeight: 32,
         borderRadius: 14,
-        backgroundColor: mapOverlayColors.surface,
         borderWidth: 1,
-        borderColor: withAlpha(WARNING, 0.35),
     },
     offTrailInfo: {
         flexDirection: "row",
@@ -749,7 +807,6 @@ const styles = StyleSheet.create({
         flexShrink: 1,
         fontSize: 13,
         fontWeight: "600",
-        color: WARNING,
         fontVariant: ["tabular-nums"],
     },
     offTrailButton: {
@@ -757,10 +814,8 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         paddingHorizontal: 10,
         borderRadius: 12,
-        backgroundColor: withAlpha(WARNING, 0.12),
     },
-    offTrailButtonPressed: { backgroundColor: withAlpha(WARNING, 0.24) },
-    offTrailButtonLabel: { fontSize: 13, fontWeight: "600", color: WARNING },
+    offTrailButtonLabel: { fontSize: 13, fontWeight: "600" },
     confirm: { gap: 8 },
-    confirmText: { fontSize: 13, fontWeight: "600", color: ON_GLASS },
+    confirmText: { fontSize: 13, fontWeight: "600" },
 });

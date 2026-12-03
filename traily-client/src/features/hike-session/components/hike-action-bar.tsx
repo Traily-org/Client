@@ -16,7 +16,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/glass-button";
-import { ON_GLASS } from "@/components/glass-surface";
+import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors } from "@/constants/theme-colors";
@@ -132,6 +132,7 @@ function StartButton({ onPress }: { onPress: () => void }) {
 
 /** Round glass button, in the style of the corner buttons around it. */
 function PhotoButton({ onPress }: { onPress: () => void }) {
+    const { ink } = useGlassColors();
     return (
         // Démarrer goes at once on press (no exit animation, which also
         // jumped on the web): Photo grows in its place, never next to it.
@@ -148,11 +149,9 @@ function PhotoButton({ onPress }: { onPress: () => void }) {
                     ios="camera.fill"
                     material="photo_camera"
                     size={28}
-                    color={ON_GLASS}
+                    color={ink}
                 />
-                <Text style={[styles.roundLabel, { color: ON_GLASS }]}>
-                    Photo
-                </Text>
+                <Text style={[styles.roundLabel, { color: ink }]}>Photo</Text>
             </GlassButton>
         </Animated.View>
     );

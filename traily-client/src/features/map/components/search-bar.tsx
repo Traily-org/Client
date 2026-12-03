@@ -16,11 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import {
-    GlassSurface,
-    ON_GLASS,
-    ON_GLASS_MUTED,
-} from "@/components/glass-surface";
+import { GlassSurface, useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
@@ -63,12 +59,11 @@ export function SearchBar({
     coverProgress,
 }: SearchBarProps) {
     const inputRef = useRef<TextInput>(null);
-    // Light glass over the map; once the panel is open, the bar is a field
-    // on it and follows the theme.
+    // Glass over the map; once the panel is open, a field on the panel.
+    // Both follow the theme, so the text keeps its color as it opens.
     const colors = useThemeColors();
+    const { ink, inkMuted } = useGlassColors();
     const clearPress = usePressed();
-    const ink = open ? colors.foreground : ON_GLASS;
-    const inkMuted = open ? withAlpha(colors.foreground, 0.5) : ON_GLASS_MUTED;
 
     const frostStyle = useAnimatedStyle(() => ({
         opacity: openProgress.get(),
@@ -213,9 +208,13 @@ const styles = StyleSheet.create({
         // above the absolutely positioned glass instead of under it.
         position: "relative",
         flex: 1,
-        height: "100%",
+        alignSelf: "stretch",
         marginLeft: 4,
         fontSize: 16,
+        // Android pads a TextInput top and bottom by default, which clipped
+        // the text in the bar: the whole height goes to the centered text.
+        paddingVertical: 0,
+        textAlignVertical: "center",
     },
     clear: {
         width: 28,
