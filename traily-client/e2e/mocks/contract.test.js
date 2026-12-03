@@ -41,6 +41,31 @@ describe("toStrictContract", () => {
         expect(schemas.Open.additionalProperties).toBe(true);
         expect(schemas.Role).toEqual({ type: "string" });
     });
+
+    it("also closes nested, nullable and inline objects, not allOf parts", () => {
+        const object = () => ({ type: "object", properties: { id: {} } });
+        const strict = toStrictContract(
+            YAML.stringify({
+                info: { title: "Traily API", version: "1.0.0" },
+                paths: { "/users/me": { get: { schema: object() } } },
+                components: {
+                    schemas: {
+                        Nested: { properties: { error: object() } },
+                        Nullable: { ...object(), type: ["object", "null"] },
+                        Merged: { allOf: [object(), object()] },
+                    },
+                },
+            }),
+        );
+        const { paths, components } = YAML.parse(strict.source);
+        const { Nested, Nullable, Merged } = components.schemas;
+        const closed = { additionalProperties: false };
+        expect(paths["/users/me"].get.schema).toMatchObject(closed);
+        expect(Nested.properties.error).toMatchObject(closed);
+        expect(Nullable).toMatchObject(closed);
+        // Each part would refuse the fields of the others.
+        expect(Merged).toEqual({ allOf: [object(), object()] });
+    });
 });
 
 describe("listExamples", () => {

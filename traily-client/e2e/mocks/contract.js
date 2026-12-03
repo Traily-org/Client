@@ -3,17 +3,25 @@
 // loads it without any configuration.
 const YAML = require("yaml");
 
+/** Refuses unknown fields in every object schema found under `node`. */
+function closeObjects(node) {
+    if (node === null || typeof node !== "object") return;
+    if ([node.type].flat().includes("object") && node.properties) {
+        node.additionalProperties ??= false;
+    }
+    for (const [key, child] of Object.entries(node)) {
+        // Closed, each part of an allOf would refuse the fields of the others.
+        if (key !== "allOf") closeObjects(child);
+    }
+}
+
 /**
  * The contract with unknown fields refused in every object schema: as
  * published, it accepts an example that still has a field the API dropped.
  */
 function toStrictContract(source) {
     const contract = YAML.parse(source);
-    for (const schema of Object.values(contract.components.schemas)) {
-        if (schema.type === "object" && schema.properties) {
-            schema.additionalProperties ??= false;
-        }
-    }
+    closeObjects(contract);
     return {
         name: contract.info.title,
         version: contract.info.version,
