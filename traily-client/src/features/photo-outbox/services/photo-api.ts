@@ -1,4 +1,3 @@
-import { API_MOCK } from "@/constants/config";
 import { apiClient } from "@/lib/api";
 
 /** Species identification returned by the API once a photo is confirmed. */
@@ -58,8 +57,6 @@ export async function sendPhoto(
     sizeBytes: number,
     put: (upload: PhotoUpload) => Promise<number>,
 ): Promise<Identification | null> {
-    if (API_MOCK) return fakeUpload();
-
     const { photo, upload } = await apiClient.request<RequestUploadDto>(
         "/photos",
         {
@@ -76,17 +73,4 @@ export async function sendPhoto(
         { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
     );
     return identification;
-}
-
-// shortcut: fake answer when EXPO_PUBLIC_API_MOCK=true, for working without the backend.
-async function fakeUpload(): Promise<Identification> {
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    return {
-        species: "Bellis perennis",
-        common_name: "Pâquerette",
-        confidence: 0.91,
-        abstained: false,
-        abstain_reason: null,
-        alternatives: [],
-    };
 }
