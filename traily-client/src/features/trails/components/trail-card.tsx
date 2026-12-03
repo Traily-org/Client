@@ -2,132 +2,152 @@ import { Image } from "expo-image";
 import {
     type AccessibilityActionEvent,
     type AccessibilityActionInfo,
-    Pressable,
     StyleSheet,
     Text,
     View,
 } from "react-native";
-import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from "react-native-reanimated";
 
+import { GlassButton } from "@/components/glass-button";
+import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
-import { PRESS_IN, PRESS_OUT } from "@/constants/motion";
-import { withAlpha } from "@/constants/theme-colors";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { formatDistance, formatDuration } from "../services/trail-format";
 import type { Trail } from "../types";
 import { DIFFICULTY } from "./trail-difficulty";
-import { TrailSketch } from "./trail-sketch";
 
-interface TrailCardProps {
+const RADIUS = 22;
+const COVER_SIZE = 80;
+/**
+ * Larger system text sizes stop here, so that the name and the figures
+ * still fit on the card.
+ */
+const MAX_FONT_SCALE = 1.3;
+
+interface TrailPreviewCardProps {
     trail: Trail;
     onPress: () => void;
-    /** Screen reader actions besides opening, e.g. the preview's swipes. */
+    /** Screen reader actions besides opening: the preview's swipes. */
     accessibilityActions?: AccessibilityActionInfo[];
     onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
 }
 
 /**
- * Horizontal trail card: cover on the left, name and key figures in the
- * middle, a sketch of the route on the right.
+ * Glass card of a trail touched on the map, read at a glance: the photo with
+ * the difficulty on it, the name, then distance, elevation gain and
+ * duration, each with its label. The map already shows where the trail is
+ * and its shape, so neither the place nor the sketch are repeated.
  */
-export function TrailCard({
+export function TrailPreviewCard({
     trail,
     onPress,
     accessibilityActions,
     onAccessibilityAction,
-}: TrailCardProps) {
-    const pressed = useSharedValue(0);
-    const pressStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: 1 - 0.02 * pressed.get() }],
-    }));
-    const difficulty = DIFFICULTY[trail.difficulty];
+}: TrailPreviewCardProps) {
     const colors = useThemeColors();
+    const { ink, inkMuted } = useGlassColors();
+    const difficulty = DIFFICULTY[trail.difficulty];
+
+    const figures = [
+        {
+            label: "Distance",
+            value: formatDistance(trail.distanceKm),
+            spoken: formatDistance(trail.distanceKm),
+        },
+        {
+            label: "Dénivelé",
+            value: `${trail.elevationGainM} m`,
+            spoken: `${trail.elevationGainM} m de dénivelé positif`,
+        },
+    ];
+    if (trail.durationMin !== null) {
+        const duration = formatDuration(trail.durationMin);
+        figures.push({ label: "Durée", value: duration, spoken: duration });
+    }
+    const accessibilityLabel = [
+        trail.name,
+        difficulty.label,
+        ...figures.map((figure) => figure.spoken),
+    ].join(", ");
 
     return (
-        <Pressable
-            onPress={onPress}
-            onPressIn={() => pressed.set(withTiming(1, PRESS_IN))}
-            onPressOut={() => pressed.set(withTiming(0, PRESS_OUT))}
-            accessibilityRole="button"
-            accessibilityLabel={trail.name}
+        <GlassButton
+            accessibilityLabel={accessibilityLabel}
+            accessibilityHint="Ouvre la fiche du sentier."
             accessibilityActions={accessibilityActions}
             onAccessibilityAction={onAccessibilityAction}
+            radius={RADIUS}
+            pressedScale={0.98}
+            haptic={null}
+            onPress={onPress}
+            style={styles.card}
         >
-            <Animated.View
+            {/* The icon shows until the photo has loaded. */}
+            <View
                 style={[
-                    styles.card,
-                    {
-                        backgroundColor: colors.surface,
-                        boxShadow: `0px 2px 12px ${withAlpha(colors.shadow, 0.08)}`,
-                    },
-                    pressStyle,
+                    styles.cover,
+                    { backgroundColor: colors[difficulty.tint] },
                 ]}
             >
-                {/* The icon shows until the photo has loaded. */}
+                <Icon
+                    ios="mountain.2.fill"
+                    material="landscape"
+                    size={30}
+                    color={colors[difficulty.color]}
+                />
+                <Image
+                    source={{ uri: trail.cover.url }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                    transition={200}
+                />
                 <View
                     style={[
-                        styles.cover,
+                        styles.difficulty,
                         { backgroundColor: colors[difficulty.tint] },
                     ]}
                 >
-                    <Icon
-                        ios="mountain.2.fill"
-                        material="landscape"
-                        size={30}
-                        color={colors[difficulty.color]}
-                    />
-                    <Image
-                        source={{ uri: trail.cover.url }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
-                        transition={200}
-                    />
-                </View>
-                <View style={styles.body}>
-                    <Text
-                        style={[styles.name, { color: colors.foreground }]}
-                        numberOfLines={2}
-                    >
-                        {trail.name}
-                    </Text>
                     <Text
                         style={[
-                            styles.location,
-                            { color: colors["foreground-muted"] },
+                            styles.difficultyText,
+                            { color: colors[difficulty.color] },
                         ]}
-                        numberOfLines={1}
+                        maxFontSizeMultiplier={MAX_FONT_SCALE}
                     >
-                        {trail.location}
-                        <Text style={{ color: colors[difficulty.color] }}>
-                            {"  ·  "}
-                            {difficulty.label}
-                        </Text>
-                    </Text>
-                    <Text
-                        style={[
-                            styles.figures,
-                            { color: colors["foreground-muted"] },
-                        ]}
-                        numberOfLines={1}
-                    >
-                        {formatDistance(trail.distanceKm)} ·{" "}
-                        {trail.elevationGainM} m D+
-                        {trail.durationMin !== null &&
-                            ` · ${formatDuration(trail.durationMin)}`}
+                        {difficulty.label}
                     </Text>
                 </View>
-                <TrailSketch
-                    points={trail.sketch}
-                    size={64}
-                    color={colors.accent}
-                />
-            </Animated.View>
-        </Pressable>
+            </View>
+            <View style={styles.body}>
+                <Text
+                    style={[styles.name, { color: ink }]}
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}
+                    maxFontSizeMultiplier={MAX_FONT_SCALE}
+                >
+                    {trail.name}
+                </Text>
+                <View style={styles.figures}>
+                    {figures.map((figure) => (
+                        <View key={figure.label}>
+                            <Text
+                                style={[styles.value, { color: ink }]}
+                                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                            >
+                                {figure.value}
+                            </Text>
+                            <Text
+                                style={[styles.label, { color: inkMuted }]}
+                                maxFontSizeMultiplier={MAX_FONT_SCALE}
+                            >
+                                {figure.label}
+                            </Text>
+                        </View>
+                    ))}
+                </View>
+            </View>
+        </GlassButton>
     );
 }
 
@@ -137,18 +157,28 @@ const styles = StyleSheet.create({
         alignItems: "center",
         gap: 12,
         padding: 10,
-        borderRadius: 22,
     },
     cover: {
-        width: 84,
-        height: 76,
+        width: COVER_SIZE,
+        height: COVER_SIZE,
         borderRadius: 16,
         overflow: "hidden",
         alignItems: "center",
         justifyContent: "center",
     },
-    body: { flex: 1, gap: 3 },
-    name: { fontSize: 15, fontWeight: "600" },
-    location: { fontSize: 13 },
-    figures: { fontSize: 12 },
+    difficulty: {
+        position: "absolute",
+        left: 5,
+        bottom: 5,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+        borderRadius: 8,
+    },
+    difficultyText: { fontSize: 11, fontWeight: "700" },
+    body: { flex: 1, gap: 8 },
+    name: { fontSize: 16, fontWeight: "700", lineHeight: 20 },
+    // Wraps rather than cutting a figure, should the card be too narrow.
+    figures: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },
+    value: { fontSize: 15, fontWeight: "700" },
+    label: { fontSize: 11 },
 });

@@ -44,7 +44,28 @@ describe("hike labels", () => {
                 labelLayers.layers.topo.find(({ id }) => id === candidate.id)
                     ?.filter === null,
         );
-        expect(layer?.filter).toEqual(["==", 1, 1]);
+        expect(layer?.filter).toEqual(["all"]);
+    });
+
+    // Mapbox reads a comparison without any expression in it as the old
+    // filter syntax, which wants a property name: it throws on ["==", 1, 1].
+    it("never sends a filter Mapbox would read as the old syntax", () => {
+        const comparisons = ["==", "!=", "<", "<=", ">", ">="];
+        for (const mode of ["topo", "satellite"] as const) {
+            for (const hiking of [true, false]) {
+                for (const { filter } of getLabelLayerFilters(mode, hiking)) {
+                    const [op, left, right] = filter;
+                    if (
+                        comparisons.includes(op as string) &&
+                        filter.length === 3
+                    ) {
+                        expect(
+                            Array.isArray(left) || Array.isArray(right),
+                        ).toBe(true);
+                    }
+                }
+            }
+        }
     });
 
     // The map re-renders on every GPS fix: Mapbox must get the same filters.

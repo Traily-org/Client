@@ -132,6 +132,7 @@ describe("TrailyMap", () => {
         const peaks = (props: { id?: string }) =>
             props.id === "natural-point-label";
         const { rerender } = render(<TrailyMap />);
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
         const free = lastProps("SymbolLayer", peaks);
         expect(free.existing).toBe(true);
         expect(JSON.stringify(free.filter)).not.toContain(
@@ -142,6 +143,28 @@ describe("TrailyMap", () => {
         expect(
             JSON.stringify(lastProps("SymbolLayer", peaks).filter),
         ).toContain("distance-from-center");
+    });
+
+    it("touches a base map's labels only once its style has loaded", () => {
+        // Relief only: missing from the satellite style.
+        const contours = (props: { id?: string }) =>
+            props.id === "contour-label";
+        renderMap();
+        expect(rendered("SymbolLayer")).toBe(false);
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(rendered("SymbolLayer")).toBe(true);
+
+        // The battery saver turns the map to relief: the satellite labels
+        // go, and the relief ones wait for its style, or the map crashes.
+        mapbox.mock.props.mockClear();
+        act(() => setBatterySaverPreference("on"));
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/outdoors-v12",
+        );
+        expect(rendered("SymbolLayer")).toBe(false);
+
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(lastProps("SymbolLayer", contours).existing).toBe(true);
     });
 
     it("switches to the relief map picked in the settings", () => {

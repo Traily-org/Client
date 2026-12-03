@@ -59,6 +59,7 @@ import {
     HIKE_SOURCE_ID,
     TRAIL_TOUCH_LAYER_IDS,
     TRAILS_SOURCE_ID,
+    type MapMode,
 } from "../style/map-styles";
 import { getLabelLayerFilters } from "../style/hike-labels";
 import { type MapboxLayer, toMapboxLayer } from "../style/mapbox-layers";
@@ -307,6 +308,10 @@ export function TrailyMap({
     const mapRef = useRef<MapView>(null);
     const cameraRef = useRef<Camera>(null);
     const [mapReady, setMapReady] = useState(false);
+    // Base map whose style has finished loading. Its own label layers are
+    // only touched then: an `existing` layer missing from the style on show
+    // makes @rnmapbox/maps build a layer without a source, and crash.
+    const [styledMode, setStyledMode] = useState<MapMode | null>(null);
     // Read by the walker's arrow on every frame, without a render.
     const mapBearing = useSharedValue(0);
     // Whether a finger moved the camera since the map last stood still.
@@ -485,6 +490,7 @@ export function TrailyMap({
                 logoPosition={{ bottom: ornamentBottom, left: 8 }}
                 attributionPosition={{ bottom: ornamentBottom, left: 96 }}
                 onDidFinishLoadingMap={() => setMapReady(true)}
+                onDidFinishLoadingStyle={() => setStyledMode(mode)}
                 onCameraChanged={(state) => {
                     mapBearing.set(state.properties.heading);
                     bearing?.set(state.properties.heading);
@@ -524,17 +530,23 @@ export function TrailyMap({
                 />
                 {terrain && <MapboxTerrain />}
                 {/* The base map's own labels: during a hike, only those near
-                    the walker, not to the horizon (style/hike-labels.ts). */}
-                {getLabelLayerFilters(mode, hike !== undefined).map((layer) => (
-                    <SymbolLayer
-                        key={`${mode}-${layer.id}`}
-                        id={layer.id}
-                        existing
-                        // Changes the filter only, the style stays Mapbox's.
-                        style={NO_STYLE_CHANGE}
-                        filter={layer.filter as SymbolLayerFilter}
-                    />
-                ))}
+                    the walker, not to the horizon (style/hike-labels.ts).
+                    None while another base map loads: the battery saver,
+                    the settings or the network change it. */}
+                {styledMode === mode &&
+                    getLabelLayerFilters(mode, hike !== undefined).map(
+                        (layer) => (
+                            <SymbolLayer
+                                key={`${mode}-${layer.id}`}
+                                id={layer.id}
+                                existing
+                                // Changes the filter only, the style stays
+                                // Mapbox's.
+                                style={NO_STYLE_CHANGE}
+                                filter={layer.filter as SymbolLayerFilter}
+                            />
+                        ),
+                    )}
                 <ShapeSource
                     id={TRAILS_SOURCE_ID}
                     shape={toTrailsGeoJSON(
