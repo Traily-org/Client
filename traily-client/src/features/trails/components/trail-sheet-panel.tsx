@@ -23,9 +23,9 @@ import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import type { TrailDetails } from "../types";
 import type { TrailSelectState } from "./select-trail-button";
+import { SHEET_TOP_RADIUS, SheetGrabber } from "./sheet-grabber";
 import { TrailSheetContent } from "./trail-sheet-content";
 
-const TOP_RADIUS = 28;
 /** Keeps the drag area clear of the floating star and cross. */
 const HANDLE_INSET = 72;
 
@@ -187,17 +187,7 @@ export function TrailSheetPanel({
                 />
                 {/* Drag area around the bar, between the floating buttons. */}
                 <View style={styles.handle} {...pullDown.panHandlers}>
-                    <View
-                        style={[
-                            styles.grabber,
-                            {
-                                backgroundColor: withAlpha(
-                                    colors.foreground,
-                                    0.25,
-                                ),
-                            },
-                        ]}
-                    />
+                    <SheetGrabber />
                 </View>
             </Animated.View>
         </>
@@ -211,8 +201,8 @@ const styles = StyleSheet.create({
     panel: {
         ...StyleSheet.absoluteFill,
         overflow: "hidden",
-        borderTopLeftRadius: TOP_RADIUS,
-        borderTopRightRadius: TOP_RADIUS,
+        borderTopLeftRadius: SHEET_TOP_RADIUS,
+        borderTopRightRadius: SHEET_TOP_RADIUS,
     },
     handle: {
         position: "absolute",
@@ -221,11 +211,5 @@ const styles = StyleSheet.create({
         right: HANDLE_INSET,
         height: 36,
         alignItems: "center",
-    },
-    grabber: {
-        marginTop: 8,
-        width: 40,
-        height: 5,
-        borderRadius: 2.5,
     },
 });

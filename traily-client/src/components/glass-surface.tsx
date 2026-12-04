@@ -24,7 +24,8 @@ const IS_WEB = Platform.OS === "web";
 /**
  * Opacity of the frosted fill and of the secondary ink on it. Chosen so the
  * content stays readable (WCAG AA, 4.5:1) whatever the map shows under the
- * glass, from a white road to a dark forest: glass-surface.test.tsx checks it.
+ * glass, from a white road to a dark forest: glass-surface-contrast.test.ts
+ * checks it.
  */
 export const GLASS_OPACITY = {
     /**
@@ -75,6 +76,15 @@ const GLASS_LOOKS: Record<ColorScheme, GlassLook> = {
     dark: glassLook("dark"),
 };
 
+/**
+ * Under the dark Liquid Glass, which lets the map through: a light map
+ * (snow, white roads) would show behind its light ink. This backing evens
+ * it out as the frosted fill does, so the same contrast holds.
+ */
+const DARK_NATIVE_BACKING: ViewStyle = {
+    backgroundColor: withAlpha(themeColors.dark.surface, GLASS_OPACITY.fill),
+};
+
 /** Look of the glass in the current color scheme. */
 function useGlassLook(): GlassLook {
     return GLASS_LOOKS[useResolvedColorScheme()];
@@ -92,7 +102,11 @@ export function useGlassColors(): Pick<
 const WEB_BLUR = { backdropFilter: "blur(20px) saturate(180%)" } as ViewStyle;
 
 interface GlassSurfaceProps {
-    /** Position, size and border radii of the glass pane. */
+    /**
+     * Position, size and border radii of the glass pane, laid out of the
+     * flow (e.g. `absoluteFill`): the dark Liquid Glass stacks a backing
+     * under it.
+     */
     style?: StyleProp<ViewStyle>;
     /** Colored glass, to make a primary action stand out. */
     tint?: ColorValue;
@@ -103,13 +117,21 @@ export function GlassSurface({ style, tint }: GlassSurfaceProps) {
     const scheme = useResolvedColorScheme();
     const look = GLASS_LOOKS[scheme];
     if (NATIVE_GLASS) {
-        return (
+        const glass = (
             <GlassView
                 glassEffectStyle="regular"
                 colorScheme={scheme}
                 tintColor={tint}
                 style={style}
             />
+        );
+        // A tint is opaque enough to carry its own ink.
+        if (scheme === "light" || tint !== undefined) return glass;
+        return (
+            <>
+                <View style={[style, DARK_NATIVE_BACKING]} />
+                {glass}
+            </>
         );
     }
     return (

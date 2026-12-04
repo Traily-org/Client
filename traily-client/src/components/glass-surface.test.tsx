@@ -15,9 +15,11 @@ describe("glass", () => {
             act(() => setThemePreference(scheme));
             const colors = themeColors[scheme];
 
-            // Jest renders the iOS 26 Liquid Glass.
-            const glass = render(<GlassSurface />).toJSON();
+            // Jest renders the iOS 26 Liquid Glass, over a backing in dark.
+            const rendered = render(<GlassSurface />).toJSON();
+            const glass = Array.isArray(rendered) ? rendered.at(-1) : rendered;
             expect(glass).toHaveProperty("props.colorScheme", scheme);
+            expect(Array.isArray(rendered)).toBe(scheme === "dark");
 
             const { result } = renderHook(() => useGlassColors());
             expect(result.current.ink).toBe(colors.foreground);
@@ -26,4 +28,22 @@ describe("glass", () => {
             );
         },
     );
+
+    it("lays the dark Liquid Glass over the frosted fill, not over the map", () => {
+        act(() => setThemePreference("dark"));
+        const rendered = render(<GlassSurface />).toJSON();
+        if (!Array.isArray(rendered)) throw new Error("expected a backing");
+        expect(rendered[0]).toHaveStyle({
+            backgroundColor: withAlpha(
+                themeColors.dark.surface,
+                GLASS_OPACITY.fill,
+            ),
+        });
+    });
+
+    it("keeps a tinted dark pane alone, its tint carrying the ink", () => {
+        act(() => setThemePreference("dark"));
+        const rendered = render(<GlassSurface tint="red" />).toJSON();
+        expect(Array.isArray(rendered)).toBe(false);
+    });
 });

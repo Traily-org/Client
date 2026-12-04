@@ -1,0 +1,1274 @@
+{
+    "styles": {
+        "topo": "outdoors-v12",
+        "satellite": "satellite-streets-v12"
+    },
+    "layers": {
+        "topo": [
+            {
+                "id": "tunnel-oneway-arrow-blue",
+                "filter": [
+                    "all",
+                    ["==", ["get", "structure"], "tunnel"],
+                    ["==", ["get", "oneway"], "true"],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "street",
+                                "street_limited",
+                                "tertiary"
+                            ],
+                            true,
+                            false
+                        ],
+                        16,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited",
+                                "primary_link",
+                                "secondary_link",
+                                "tertiary_link",
+                                "service",
+                                "track"
+                            ],
+                            true,
+                            false
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "tunnel-oneway-arrow-white",
+                "filter": [
+                    "all",
+                    ["==", ["get", "structure"], "tunnel"],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["motorway", "motorway_link", "trunk", "trunk_link"],
+                        true,
+                        false
+                    ],
+                    ["==", ["get", "oneway"], "true"]
+                ]
+            },
+            {
+                "id": "level-crossing",
+                "filter": ["==", ["get", "class"], "level_crossing"]
+            },
+            {
+                "id": "road-oneway-arrow-blue",
+                "filter": [
+                    "all",
+                    ["==", ["get", "oneway"], "true"],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited"
+                            ],
+                            true,
+                            false
+                        ],
+                        16,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited",
+                                "primary_link",
+                                "secondary_link",
+                                "tertiary_link",
+                                "service",
+                                "track"
+                            ],
+                            true,
+                            false
+                        ]
+                    ],
+                    [
+                        "match",
+                        ["get", "structure"],
+                        ["none", "ford"],
+                        true,
+                        false
+                    ]
+                ]
+            },
+            {
+                "id": "road-oneway-arrow-white",
+                "filter": [
+                    "all",
+                    ["==", ["get", "oneway"], "true"],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["motorway", "trunk", "motorway_link", "trunk_link"],
+                        true,
+                        false
+                    ],
+                    [
+                        "match",
+                        ["get", "structure"],
+                        ["none", "ford"],
+                        true,
+                        false
+                    ]
+                ]
+            },
+            {
+                "id": "crosswalks",
+                "filter": [
+                    "all",
+                    ["==", ["get", "type"], "crosswalk"],
+                    ["==", ["geometry-type"], "Point"]
+                ]
+            },
+            {
+                "id": "gate-label",
+                "filter": ["==", ["get", "class"], "gate"]
+            },
+            {
+                "id": "bridge-oneway-arrow-blue",
+                "filter": [
+                    "all",
+                    ["==", ["get", "structure"], "bridge"],
+                    ["==", ["get", "oneway"], "true"],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited"
+                            ],
+                            true,
+                            false
+                        ],
+                        16,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited",
+                                "primary_link",
+                                "secondary_link",
+                                "tertiary_link",
+                                "service",
+                                "track"
+                            ],
+                            true,
+                            false
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "bridge-oneway-arrow-white",
+                "filter": [
+                    "all",
+                    ["==", ["get", "structure"], "bridge"],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["motorway", "trunk", "motorway_link", "trunk_link"],
+                        true,
+                        false
+                    ],
+                    ["==", ["get", "oneway"], "true"]
+                ]
+            },
+            {
+                "id": "contour-label",
+                "filter": [
+                    "any",
+                    ["==", ["get", "index"], 10],
+                    ["==", ["get", "index"], 5]
+                ]
+            },
+            {
+                "id": "building-entrance",
+                "filter": ["==", ["get", "class"], "entrance"]
+            },
+            {
+                "id": "building-number-label",
+                "filter": null
+            },
+            {
+                "id": "block-number-label",
+                "filter": [
+                    "all",
+                    ["==", ["get", "class"], "settlement_subdivision"],
+                    ["==", ["get", "type"], "block"]
+                ]
+            },
+            {
+                "id": "road-label",
+                "filter": [
+                    "all",
+                    ["has", "name"],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "motorway",
+                                "trunk",
+                                "primary",
+                                "secondary",
+                                "tertiary"
+                            ],
+                            true,
+                            false
+                        ],
+                        12,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "motorway",
+                                "trunk",
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited",
+                                "track"
+                            ],
+                            true,
+                            false
+                        ],
+                        15,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "path",
+                                "pedestrian",
+                                "golf",
+                                "ferry",
+                                "aerialway"
+                            ],
+                            false,
+                            true
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "road-intersection",
+                "filter": [
+                    "all",
+                    ["==", ["get", "class"], "intersection"],
+                    ["has", "name"]
+                ]
+            },
+            {
+                "id": "road-number-shield",
+                "filter": [
+                    "all",
+                    ["has", "reflen"],
+                    ["<=", ["get", "reflen"], 6],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["pedestrian", "service"],
+                        false,
+                        true
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        ["==", ["geometry-type"], "Point"],
+                        11,
+                        [">", ["get", "len"], 5000],
+                        12,
+                        [">", ["get", "len"], 2500],
+                        13,
+                        [">", ["get", "len"], 1000],
+                        14,
+                        true
+                    ]
+                ]
+            },
+            {
+                "id": "road-exit-shield",
+                "filter": [
+                    "all",
+                    ["has", "reflen"],
+                    ["<=", ["get", "reflen"], 9]
+                ]
+            },
+            {
+                "id": "path-pedestrian-label",
+                "filter": [
+                    "all",
+                    [
+                        "case",
+                        ["has", "layer"],
+                        [">=", ["get", "layer"], 0],
+                        true
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            ["pedestrian"],
+                            true,
+                            false
+                        ],
+                        15,
+                        [
+                            "match",
+                            ["get", "class"],
+                            ["path", "pedestrian"],
+                            true,
+                            false
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "golf-hole-label",
+                "filter": ["==", ["get", "class"], "golf"]
+            },
+            {
+                "id": "ferry-aerialway-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    "aerialway",
+                    true,
+                    "ferry",
+                    true,
+                    false
+                ]
+            },
+            {
+                "id": "waterway-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "canal",
+                            "river",
+                            "stream",
+                            "disputed_canal",
+                            "disputed_river",
+                            "disputed_stream"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "natural-line-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "glacier",
+                            "landform",
+                            "disputed_glacier",
+                            "disputed_landform"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 4],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "natural-point-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "dock",
+                            "glacier",
+                            "landform",
+                            "water_feature",
+                            "wetland",
+                            "disputed_dock",
+                            "disputed_glacier",
+                            "disputed_landform",
+                            "disputed_water_feature",
+                            "disputed_wetland"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 4],
+                    ["==", ["geometry-type"], "Point"]
+                ]
+            },
+            {
+                "id": "water-line-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "bay",
+                            "ocean",
+                            "reservoir",
+                            "sea",
+                            "water",
+                            "disputed_bay",
+                            "disputed_ocean",
+                            "disputed_reservoir",
+                            "disputed_sea",
+                            "disputed_water"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "water-point-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "bay",
+                            "ocean",
+                            "reservoir",
+                            "sea",
+                            "water",
+                            "disputed_bay",
+                            "disputed_ocean",
+                            "disputed_reservoir",
+                            "disputed_sea",
+                            "disputed_water"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "Point"]
+                ]
+            },
+            {
+                "id": "poi-label",
+                "filter": [
+                    "<=",
+                    ["get", "filterrank"],
+                    [
+                        "+",
+                        ["step", ["zoom"], 0, 16, 1, 17, 2],
+                        [
+                            "match",
+                            ["get", "class"],
+                            "food_and_drink_stores",
+                            3,
+                            "historic",
+                            3,
+                            "landmark",
+                            3,
+                            "medical",
+                            3,
+                            "motorist",
+                            3,
+                            "park_like",
+                            4,
+                            "sport_and_leisure",
+                            4,
+                            "visitor_amenities",
+                            4,
+                            2
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "transit-label",
+                "filter": [
+                    "step",
+                    ["zoom"],
+                    [
+                        "all",
+                        ["<=", ["get", "filterrank"], 4],
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    14,
+                    [
+                        "all",
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    15,
+                    [
+                        "all",
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            "ferry",
+                            true,
+                            "light_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    16,
+                    [
+                        "all",
+                        ["match", ["get", "mode"], "bus", false, true],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    17,
+                    ["!=", ["get", "stop_type"], "entrance"],
+                    19,
+                    true
+                ]
+            },
+            {
+                "id": "airport-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    [
+                        "military",
+                        "civil",
+                        "disputed_military",
+                        "disputed_civil"
+                    ],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "settlement-subdivision-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "settlement_subdivision",
+                            "disputed_settlement_subdivision"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 3]
+                ]
+            },
+            {
+                "id": "settlement-minor-label",
+                "filter": [
+                    "all",
+                    ["<=", ["get", "filterrank"], 3],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["settlement", "disputed_settlement"],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        [">", ["get", "symbolrank"], 6],
+                        4,
+                        [">=", ["get", "symbolrank"], 7],
+                        6,
+                        [">=", ["get", "symbolrank"], 8],
+                        7,
+                        [">=", ["get", "symbolrank"], 10],
+                        10,
+                        [">=", ["get", "symbolrank"], 11],
+                        11,
+                        [">=", ["get", "symbolrank"], 13],
+                        12,
+                        [">=", ["get", "symbolrank"], 15]
+                    ]
+                ]
+            },
+            {
+                "id": "settlement-major-label",
+                "filter": [
+                    "all",
+                    ["<=", ["get", "filterrank"], 3],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["settlement", "disputed_settlement"],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        false,
+                        2,
+                        ["<=", ["get", "symbolrank"], 6],
+                        4,
+                        ["<", ["get", "symbolrank"], 7],
+                        6,
+                        ["<", ["get", "symbolrank"], 8],
+                        7,
+                        ["<", ["get", "symbolrank"], 10],
+                        10,
+                        ["<", ["get", "symbolrank"], 11],
+                        11,
+                        ["<", ["get", "symbolrank"], 13],
+                        12,
+                        ["<", ["get", "symbolrank"], 15],
+                        13,
+                        [">=", ["get", "symbolrank"], 11],
+                        14,
+                        [">=", ["get", "symbolrank"], 15]
+                    ]
+                ]
+            },
+            {
+                "id": "state-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    ["state", "disputed_state"],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "country-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    ["country", "disputed_country"],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "continent-label",
+                "filter": ["==", ["get", "class"], "continent"]
+            }
+        ],
+        "satellite": [
+            {
+                "id": "road-label",
+                "filter": [
+                    "all",
+                    ["has", "name"],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "motorway",
+                                "trunk",
+                                "primary",
+                                "secondary",
+                                "tertiary"
+                            ],
+                            true,
+                            false
+                        ],
+                        12,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "motorway",
+                                "trunk",
+                                "primary",
+                                "secondary",
+                                "tertiary",
+                                "street",
+                                "street_limited"
+                            ],
+                            true,
+                            false
+                        ],
+                        15,
+                        [
+                            "match",
+                            ["get", "class"],
+                            [
+                                "path",
+                                "pedestrian",
+                                "golf",
+                                "ferry",
+                                "aerialway"
+                            ],
+                            false,
+                            true
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "road-intersection",
+                "filter": [
+                    "all",
+                    ["==", ["get", "class"], "intersection"],
+                    ["has", "name"]
+                ]
+            },
+            {
+                "id": "road-number-shield",
+                "filter": [
+                    "all",
+                    ["has", "reflen"],
+                    ["<=", ["get", "reflen"], 6],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["pedestrian", "service"],
+                        false,
+                        true
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        ["==", ["geometry-type"], "Point"],
+                        11,
+                        [">", ["get", "len"], 5000],
+                        12,
+                        [">", ["get", "len"], 2500],
+                        13,
+                        [">", ["get", "len"], 1000],
+                        14,
+                        true
+                    ]
+                ]
+            },
+            {
+                "id": "road-exit-shield",
+                "filter": [
+                    "all",
+                    ["has", "reflen"],
+                    ["<=", ["get", "reflen"], 9]
+                ]
+            },
+            {
+                "id": "path-pedestrian-label",
+                "filter": [
+                    "all",
+                    [
+                        "case",
+                        ["has", "layer"],
+                        [">=", ["get", "layer"], 0],
+                        true
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        [
+                            "match",
+                            ["get", "class"],
+                            ["pedestrian"],
+                            true,
+                            false
+                        ],
+                        15,
+                        [
+                            "match",
+                            ["get", "class"],
+                            ["path", "pedestrian"],
+                            true,
+                            false
+                        ]
+                    ]
+                ]
+            },
+            {
+                "id": "ferry-aerialway-label",
+                "filter": ["match", ["get", "class"], "aerialway", true, false]
+            },
+            {
+                "id": "waterway-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "canal",
+                            "river",
+                            "stream",
+                            "disputed_canal",
+                            "disputed_river",
+                            "disputed_stream"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "natural-line-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "glacier",
+                            "landform",
+                            "disputed_glacier",
+                            "disputed_landform"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 2],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "natural-point-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "dock",
+                            "glacier",
+                            "landform",
+                            "water_feature",
+                            "wetland",
+                            "disputed_dock",
+                            "disputed_glacier",
+                            "disputed_landform",
+                            "disputed_water_feature",
+                            "disputed_wetland"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 2],
+                    ["==", ["geometry-type"], "Point"]
+                ]
+            },
+            {
+                "id": "water-line-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "bay",
+                            "ocean",
+                            "reservoir",
+                            "sea",
+                            "water",
+                            "disputed_bay",
+                            "disputed_ocean",
+                            "disputed_reservoir",
+                            "disputed_sea",
+                            "disputed_water"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "LineString"]
+                ]
+            },
+            {
+                "id": "water-point-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "bay",
+                            "ocean",
+                            "reservoir",
+                            "sea",
+                            "water",
+                            "disputed_bay",
+                            "disputed_ocean",
+                            "disputed_reservoir",
+                            "disputed_sea",
+                            "disputed_water"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["==", ["geometry-type"], "Point"]
+                ]
+            },
+            {
+                "id": "poi-label",
+                "filter": [
+                    "<=",
+                    ["get", "filterrank"],
+                    ["+", ["step", ["zoom"], 0, 16, 1, 17, 2], 3]
+                ]
+            },
+            {
+                "id": "transit-label",
+                "filter": [
+                    "step",
+                    ["zoom"],
+                    [
+                        "all",
+                        ["<=", ["get", "filterrank"], 4],
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    14,
+                    [
+                        "all",
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    15,
+                    [
+                        "all",
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "rail",
+                            true,
+                            "metro_rail",
+                            true,
+                            "light_rail",
+                            true,
+                            false
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    16,
+                    [
+                        "all",
+                        [
+                            "match",
+                            ["get", "mode"],
+                            "ferry",
+                            false,
+                            "bus",
+                            false,
+                            true
+                        ],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    17,
+                    [
+                        "all",
+                        ["match", ["get", "mode"], "ferry", false, true],
+                        ["!=", ["get", "stop_type"], "entrance"]
+                    ],
+                    19,
+                    ["match", ["get", "mode"], "ferry", false, true]
+                ]
+            },
+            {
+                "id": "airport-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    [
+                        "military",
+                        "civil",
+                        "disputed_military",
+                        "disputed_civil"
+                    ],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "settlement-subdivision-label",
+                "filter": [
+                    "all",
+                    [
+                        "match",
+                        ["get", "class"],
+                        [
+                            "settlement_subdivision",
+                            "disputed_settlement_subdivision"
+                        ],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    ["<=", ["get", "filterrank"], 4]
+                ]
+            },
+            {
+                "id": "settlement-minor-label",
+                "filter": [
+                    "all",
+                    ["<=", ["get", "filterrank"], 3],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["settlement", "disputed_settlement"],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        [">", ["get", "symbolrank"], 6],
+                        4,
+                        [">=", ["get", "symbolrank"], 7],
+                        6,
+                        [">=", ["get", "symbolrank"], 8],
+                        7,
+                        [">=", ["get", "symbolrank"], 10],
+                        10,
+                        [">=", ["get", "symbolrank"], 11],
+                        11,
+                        [">=", ["get", "symbolrank"], 13],
+                        12,
+                        [">=", ["get", "symbolrank"], 15]
+                    ]
+                ]
+            },
+            {
+                "id": "settlement-major-label",
+                "filter": [
+                    "all",
+                    ["<=", ["get", "filterrank"], 3],
+                    [
+                        "match",
+                        ["get", "class"],
+                        ["settlement", "disputed_settlement"],
+                        [
+                            "match",
+                            ["get", "worldview"],
+                            ["all", "US"],
+                            true,
+                            false
+                        ],
+                        false
+                    ],
+                    [
+                        "step",
+                        ["zoom"],
+                        false,
+                        2,
+                        ["<=", ["get", "symbolrank"], 6],
+                        4,
+                        ["<", ["get", "symbolrank"], 7],
+                        6,
+                        ["<", ["get", "symbolrank"], 8],
+                        7,
+                        ["<", ["get", "symbolrank"], 10],
+                        10,
+                        ["<", ["get", "symbolrank"], 11],
+                        11,
+                        ["<", ["get", "symbolrank"], 13],
+                        12,
+                        ["<", ["get", "symbolrank"], 15],
+                        13,
+                        [">=", ["get", "symbolrank"], 11],
+                        14,
+                        [">=", ["get", "symbolrank"], 15]
+                    ]
+                ]
+            },
+            {
+                "id": "state-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    ["state", "disputed_state"],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "country-label",
+                "filter": [
+                    "match",
+                    ["get", "class"],
+                    ["country", "disputed_country"],
+                    ["match", ["get", "worldview"], ["all", "US"], true, false],
+                    false
+                ]
+            },
+            {
+                "id": "continent-label",
+                "filter": ["==", ["get", "class"], "continent"]
+            }
+        ]
+    }
+}

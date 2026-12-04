@@ -12,6 +12,8 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const SEMNOZ = "Tour du Semnoz par le Crêt de Châtillon";
+/** The card reads its figures after the name. */
+const SEMNOZ_CARD = new RegExp(`^${SEMNOZ}, `);
 
 // The sheet slides in and out with Reanimated timings.
 // Async, for the route map of the sheet to settle its style request too.
@@ -23,7 +25,7 @@ async function openSemnozSheet(
     props: Partial<Parameters<typeof TrailResults>[0]>,
 ) {
     render(<TrailResults query="semnoz" {...props} />);
-    fireEvent.press(screen.getByRole("button", { name: SEMNOZ }));
+    fireEvent.press(screen.getByRole("button", { name: SEMNOZ_CARD }));
     await finishAnimations();
 }
 
@@ -43,10 +45,14 @@ describe("TrailResults", () => {
     it("shows the matching trails with their figures in French", () => {
         const { rerender } = render(<TrailResults query="semnoz" />);
         expect(screen.getByText("Résultats")).toBeTruthy();
-        expect(screen.getByText(/11,2 km · 620 m D\+ · 4 h$/)).toBeTruthy();
+        for (const figure of ["11,2 km", "620 m", "4 h"]) {
+            expect(screen.getByText(figure)).toBeTruthy();
+        }
 
         rerender(<TrailResults query="angon" />);
-        expect(screen.getByText(/3,2 km · 140 m D\+ · 1 h 15$/)).toBeTruthy();
+        for (const figure of ["3,2 km", "140 m", "1 h 15"]) {
+            expect(screen.getByText(figure)).toBeTruthy();
+        }
     });
 
     it("says when nothing matches", () => {
@@ -73,7 +79,7 @@ describe("TrailResults", () => {
         const { rerender } = render(
             <TrailResults query="semnoz" selectedTrailId="semnoz" />,
         );
-        fireEvent.press(screen.getByRole("button", { name: SEMNOZ }));
+        fireEvent.press(screen.getByRole("button", { name: SEMNOZ_CARD }));
         await finishAnimations();
         expect(
             screen.getByRole("button", { name: "Randonnée choisie" }),
@@ -93,14 +99,14 @@ describe("TrailResults", () => {
         fireEvent.press(screen.getByRole("button", { name: "Fermer" }));
         await finishAnimations();
         expect(screen.queryByRole("header", { name: SEMNOZ })).toBeNull();
-        expect(screen.getByRole("button", { name: SEMNOZ })).toBeTruthy();
+        expect(screen.getByRole("button", { name: SEMNOZ_CARD })).toBeTruthy();
     });
 
     it("closes the sheet when the search field gets the focus again", async () => {
         const { rerender } = render(
             <TrailResults query="semnoz" searchFocusCount={1} />,
         );
-        fireEvent.press(screen.getByRole("button", { name: SEMNOZ }));
+        fireEvent.press(screen.getByRole("button", { name: SEMNOZ_CARD }));
         await finishAnimations();
         rerender(<TrailResults query="semnoz" searchFocusCount={2} />);
         await finishAnimations();

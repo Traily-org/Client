@@ -39,8 +39,11 @@ const light = {
     danger: "#c9391a",
     /** Something running fine, such as a hike in progress. */
     success: "#2f8a4f",
-    /** Something on hold, such as a paused hike. */
-    warning: "#b87400",
+    /**
+     * Something on hold, such as a paused hike. Dark enough to keep 3:1 on
+     * the frosted glass over a black map, with some margin.
+     */
+    warning: "#a36600",
     /** Line between two rows. */
     separator: "#dddde0",
     /** Square behind a row icon. */

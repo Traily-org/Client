@@ -57,6 +57,10 @@ export function TrailSheetContent({
     return (
         <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
             <ScrollView
+                // Android: lets the native sheet (formSheet) know the content
+                // is scrolled, so pulling down scrolls it back up before it
+                // moves the sheet.
+                nestedScrollEnabled
                 contentContainerStyle={[
                     styles.content,
                     {

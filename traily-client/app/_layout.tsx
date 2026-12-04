@@ -1,6 +1,7 @@
 import "@/global.css";
 
 import { Stack } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
 import * as SplashScreen from "expo-splash-screen";
 
 import { ThemeRoot } from "@/components/theme-root";
@@ -23,6 +24,10 @@ export default function RootLayout() {
     const signedIn = !AUTH_REQUIRED || status === "authenticated";
     return (
         <ThemeRoot>
+            {/* Android: the system's buttons stay hidden, a swipe up from
+                the bottom edge brings them back for a moment, as in full
+                screen apps. Also hidden from launch (app.json). */}
+            <NavigationBar hidden />
             <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Protected guard={signedIn}>
                     <Stack.Screen name="(app)" />

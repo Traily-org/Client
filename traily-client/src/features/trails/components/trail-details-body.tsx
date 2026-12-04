@@ -5,12 +5,13 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Icon } from "@/components/icon";
 import { PhotoViewer, type ViewedPhoto } from "@/components/photo-viewer";
-import { mapOverlayColors } from "@/constants/theme-colors";
-import { type PhotoPin, TrailRouteMap } from "@/features/map";
+import { mapOverlayColors, withAlpha } from "@/constants/theme-colors";
+import { TrailRouteMap } from "@/features/map";
 import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 import { formatDistance, formatDuration } from "../services/trail-format";
+import { toPhotoPins } from "../services/trail-pins";
 import type { PointOfInterest, TrailDetails } from "../types";
 import { PointOfInterestCard } from "./point-of-interest-card";
 import { TrailCreatorLink } from "./trail-creator-link";
@@ -22,7 +23,7 @@ const LISTED_POINTS = 3;
 /**
  * Body of the trail sheet: cover, key figures, description, creator, first
  * points of interest, then the route on a map with the points of interest
- * pinned along it.
+ * pinned along it: a still preview, opening the full map when touched.
  */
 export function TrailDetailsBody({
     trail,
@@ -45,12 +46,7 @@ export function TrailDetailsBody({
             credit: point.photo.credit,
         });
     }
-    const pins: PhotoPin[] = trail.pointsOfInterest.map((point) => ({
-        id: point.id,
-        lngLat: point.lngLat,
-        photoUrl: point.photo.url,
-        label: point.title,
-    }));
+    const mapPress = usePressed();
     const credits = [
         ...new Set(
             [trail.cover, ...trail.pointsOfInterest.map((p) => p.photo)]
@@ -173,26 +169,50 @@ export function TrailDetailsBody({
                 >
                     Tracé
                 </Text>
-                <View
+                <Pressable
+                    onPress={() =>
+                        router.push({
+                            pathname: "/trail-map/[trailId]",
+                            params: { trailId: trail.id },
+                        })
+                    }
+                    {...mapPress.pressHandlers}
+                    accessibilityRole="button"
+                    accessibilityLabel="Agrandir la carte du tracé"
                     style={[
                         styles.map,
                         { backgroundColor: colors.placeholder },
+                        mapPress.pressed && styles.pressed,
                     ]}
                 >
                     {showMap && (
                         <TrailRouteMap
                             route={trail.route}
                             color={mapOverlayColors[difficulty.route]}
-                            pins={pins}
-                            onPressPin={(pinId) => {
-                                const point = trail.pointsOfInterest.find(
-                                    (candidate) => candidate.id === pinId,
-                                );
-                                if (point) viewPoint(point);
-                            }}
+                            pins={toPhotoPins(trail.pointsOfInterest)}
+                            interactive={false}
                         />
                     )}
-                </View>
+                    {/* Above the native map, which would keep the touch. */}
+                    <View style={styles.mapCover}>
+                        <View
+                            style={[
+                                styles.expand,
+                                {
+                                    backgroundColor: colors.surface,
+                                    boxShadow: `0px 2px 8px ${withAlpha(colors.shadow, 0.2)}`,
+                                },
+                            ]}
+                        >
+                            <Icon
+                                ios="arrow.up.left.and.arrow.down.right"
+                                material="open_in_full"
+                                size={16}
+                                color={colors.foreground}
+                            />
+                        </View>
+                    </View>
+                </Pressable>
             </View>
 
             {credits.length > 0 && (
@@ -264,6 +284,18 @@ const styles = StyleSheet.create({
         height: 240,
         borderRadius: 18,
         overflow: "hidden",
+    },
+    mapCover: {
+        ...StyleSheet.absoluteFill,
+        alignItems: "flex-end",
+        padding: 10,
+    },
+    expand: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        alignItems: "center",
+        justifyContent: "center",
     },
     credits: { fontSize: 11, lineHeight: 15 },
 });

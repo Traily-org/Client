@@ -8,6 +8,7 @@ import {
     MapView,
     MarkerView,
     ShapeSource,
+    SymbolLayer,
 } from "@rnmapbox/maps";
 import * as Haptics from "expo-haptics";
 import {
@@ -58,7 +59,9 @@ import {
     HIKE_SOURCE_ID,
     TRAIL_TOUCH_LAYER_IDS,
     TRAILS_SOURCE_ID,
+    type MapMode,
 } from "../style/map-styles";
+import { getLabelLayerFilters } from "../style/hike-labels";
 import { type MapboxLayer, toMapboxLayer } from "../style/mapbox-layers";
 import {
     ensureMapboxToken,
@@ -78,6 +81,11 @@ const INITIAL_VIEW = {
     centerCoordinate: [6.1296, 45.8992] as [number, number],
     zoomLevel: 11,
 };
+
+type SymbolLayerFilter = ComponentProps<typeof SymbolLayer>["filter"];
+/** How long the compass takes to turn the map north up, in ms. */
+const NORTH_TURN_DURATION = 400;
+const NO_STYLE_CHANGE = {};
 
 /** Points a finger moves before a drag goes to the hike rail, not a tap. */
 const RAIL_DRAG_SLOP = 8;
@@ -274,7 +282,7 @@ export function TrailyMap({
     trails = NO_TRAILS,
     highlightedTrailId,
     focusedTrailId,
-    framedTrailId,
+    framedTrail,
     pins = NO_PINS,
     onPressTrail,
     onPressPin,
@@ -283,6 +291,8 @@ export function TrailyMap({
     hike,
     onStopFollowing,
     onLeaveRail,
+    bearing,
+    northRequest = 0,
 }: TrailyMapProps) {
     // A missing token goes to the error boundary, like a failed style.
     ensureMapboxToken();
@@ -298,6 +308,17 @@ export function TrailyMap({
     const mapRef = useRef<MapView>(null);
     const cameraRef = useRef<Camera>(null);
     const [mapReady, setMapReady] = useState(false);
+    // Base map whose style has finished loading. Its own label layers are
+    // only touched then: an `existing` layer missing from the style on show
+    // makes @rnmapbox/maps build a layer without a source, and crash.
+    const [styledMode, setStyledMode] = useState<MapMode | null>(null);
+    // A new base map reloads the style, even one shown before: e.g.
+    // satellite, relief, then satellite again before relief has loaded.
+    const [shownMode, setShownMode] = useState(mode);
+    if (shownMode !== mode) {
+        setShownMode(mode);
+        setStyledMode(null);
+    }
     // Read by the walker's arrow on every frame, without a render.
     const mapBearing = useSharedValue(0);
     // Whether a finger moved the camera since the map last stood still.
@@ -322,8 +343,22 @@ export function TrailyMap({
 
     const frameTrailOnce = useEffectEvent(frameTrail);
     useEffect(() => {
-        if (mapReady && framedTrailId) frameTrailOnce(framedTrailId);
-    }, [framedTrailId, mapReady]);
+        if (mapReady && framedTrail) frameTrailOnce(framedTrail.trailId);
+    }, [framedTrail, mapReady]);
+
+    // The compass: north up, the camera staying where it is. A running
+    // hike's camera turns the map itself.
+    const faceNorth = useEffectEvent(() => {
+        if (hike && !hike.paused) return;
+        cameraRef.current?.setCamera({
+            heading: 0,
+            animationDuration: NORTH_TURN_DURATION,
+            animationMode: "easeTo",
+        });
+    });
+    useEffect(() => {
+        if (northRequest > 0) faceNorth();
+    }, [northRequest]);
 
     const hikeCamera = useHikeCamera({
         hike,
@@ -466,8 +501,10 @@ export function TrailyMap({
                 logoPosition={{ bottom: ornamentBottom, left: 8 }}
                 attributionPosition={{ bottom: ornamentBottom, left: 96 }}
                 onDidFinishLoadingMap={() => setMapReady(true)}
+                onDidFinishLoadingStyle={() => setStyledMode(mode)}
                 onCameraChanged={(state) => {
                     mapBearing.set(state.properties.heading);
+                    bearing?.set(state.properties.heading);
                     hikeCamera.handleCamera(state.properties);
                     if (state.gestures.isGestureActive && !gestureRef.current) {
                         gestureRef.current = true;
@@ -503,6 +540,24 @@ export function TrailyMap({
                     maxZoomLevel={hikeCamera.zoomRange.max}
                 />
                 {terrain && <MapboxTerrain />}
+                {/* The base map's own labels: during a hike, only those near
+                    the walker, not to the horizon (style/hike-labels.ts).
+                    None while another base map loads: the battery saver,
+                    the settings or the network change it. */}
+                {styledMode === mode &&
+                    getLabelLayerFilters(mode, hike !== undefined).map(
+                        (layer) => (
+                            <SymbolLayer
+                                key={`${mode}-${layer.id}`}
+                                id={layer.id}
+                                existing
+                                // Changes the filter only, the style stays
+                                // Mapbox's.
+                                style={NO_STYLE_CHANGE}
+                                filter={layer.filter as SymbolLayerFilter}
+                            />
+                        ),
+                    )}
                 <ShapeSource
                     id={TRAILS_SOURCE_ID}
                     shape={toTrailsGeoJSON(
