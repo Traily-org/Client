@@ -3,16 +3,25 @@ import {
     PermanentSyncError,
     syncEngine,
     type NewSyncAction,
+    type SyncContext,
     type SyncHandler,
 } from "@/lib/sync";
 
-import { sendPhoto } from "./photo-api";
+import { type Identification, sendPhoto } from "./photo-api";
 import { contentTypeOf } from "./photo-file";
-import { listPendingPhotos } from "./photo-outbox";
+import { listPendingPhotos, type OutboxPhoto } from "./photo-outbox";
 import { addSentPhoto } from "./sent-photos";
 
 /** Kind of the photos in the sync queue. */
 export const PHOTO_KIND = "photo";
+
+/**
+ * What the queue keeps of a photo: the id the server gave, then what the AI
+ * found, which the server only tells once.
+ */
+type PhotoProgress =
+    | { photoId: string }
+    | { confirmed: true; identification: Identification | null };
 
 /** Reads a text field of a JSON object, null without one. */
 function readText(value: unknown, field: string): string | null {
@@ -29,6 +38,32 @@ function readContentType(name: string): string {
     }
 }
 
+/** Sends a photo, unless an earlier attempt did, and returns what the AI found. */
+async function identifyPhoto(
+    photo: OutboxPhoto,
+    progress: PhotoProgress | null,
+    context: SyncContext,
+): Promise<Identification | null> {
+    if (progress && "confirmed" in progress) return progress.identification;
+    const save = (next: PhotoProgress) => context.saveProgress(next);
+    const identification = await sendPhoto(
+        readContentType(photo.name),
+        photo.sizeBytes,
+        (upload, control) => photo.upload(upload, control),
+        {
+            photoId: readText(progress, "photoId"),
+            savePhotoId: (photoId) => save({ photoId }),
+            checkActive: () => context.checkActive(),
+        },
+    );
+    try {
+        await save({ confirmed: true, identification });
+    } catch {
+        // Only needed if the photo can't leave the outbox.
+    }
+    return identification;
+}
+
 /** Sends the photo of an action, then takes it out of the outbox. */
 export const sendPhotoAction: SyncHandler = async (action, context) => {
     const name = readText(action.payload, "name");
@@ -36,17 +71,12 @@ export const sendPhotoAction: SyncHandler = async (action, context) => {
     // Already sent: the app closed before the action was forgotten.
     if (!photo) return;
 
-    const identification = await sendPhoto(
-        readContentType(photo.name),
-        photo.sizeBytes,
-        (upload, control) => photo.upload(upload, control),
-        {
-            photoId: readText(action.progress, "photoId"),
-            savePhotoId: (photoId) => context.saveProgress({ photoId }),
-            checkActive: () => context.checkActive(),
-        },
+    const identification = await identifyPhoto(
+        photo,
+        action.progress as PhotoProgress | null,
+        context,
     );
-    // A failure keeps the action, whose next attempt confirms the same photo.
+    // A failure keeps the action, whose next attempt only does this again.
     addSentPhoto({ photoUri: photo.markSent(), identification });
 };
 

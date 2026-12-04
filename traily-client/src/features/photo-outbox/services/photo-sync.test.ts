@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/api";
 import type { NewSyncAction } from "@/lib/sync";
 import { createMemorySyncStore } from "@/lib/sync/memory-sync-store";
 import { createSyncEngine } from "@/lib/sync/sync-engine";
+import { PermanentSyncError } from "@/lib/sync/sync-errors";
 
 import {
     createFakePhotoServer,
@@ -166,6 +167,57 @@ describe("photos through the sync queue", () => {
         await engine.retryNow();
         expect(await store.list("user-a")).toEqual([]);
         expect(server.confirmedCount()).toBe(1);
+    });
+
+    it("keeps what the AI found when the file can't be moved at first", async () => {
+        let full = true;
+        addPhoto("kept.jpg", () => {
+            if (full) throw new Error("disk full");
+            return "file:///sent/kept.jpg";
+        });
+        await enqueuePendingPhotos(engine, async () => true);
+        await engine.wake();
+
+        full = false;
+        start();
+        await engine.retryNow();
+        expect(getSentPhotos()[0]).toEqual({
+            photoUri: "file:///sent/kept.jpg",
+            identification: DAISY,
+        });
+    });
+
+    it("shows a sent photo even when its progress can't be saved", async () => {
+        addPhoto("unsaved.jpg");
+        const update = store.update;
+        store.update = async (id, patch) => {
+            const progress = patch.progress as { confirmed?: boolean } | null;
+            if (progress?.confirmed) throw new Error("disk full");
+            await update(id, patch);
+        };
+        await enqueuePendingPhotos(engine, async () => true);
+        await engine.wake();
+
+        expect(getSentPhotos()[0]).toEqual({
+            photoUri: "file:///sent/unsaved.jpg",
+            identification: DAISY,
+        });
+        expect(await store.list("user-a")).toEqual([]);
+    });
+
+    it("reports a file it can't read, and sends the others", async () => {
+        addPhoto("broken.jpg");
+        addPhoto("good.jpg");
+        const broken = outbox.get("broken.jpg");
+        if (broken) {
+            broken.upload = () =>
+                Promise.reject(new PermanentSyncError("can't read the file"));
+        }
+        await enqueuePendingPhotos(engine, async () => true);
+        await engine.wake();
+
+        expect(engine.getStatus()).toEqual({ pending: 0, failed: 1 });
+        expect([...outbox.keys()]).toEqual(["broken.jpg"]);
     });
 
     it("fails for good on a type the API refuses", async () => {

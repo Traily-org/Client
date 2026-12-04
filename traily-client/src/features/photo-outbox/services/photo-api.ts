@@ -58,7 +58,11 @@ export interface UploadControl {
     onProgress(): void;
 }
 
-/** Sends the file with the presigned request, returns the HTTP status. */
+/**
+ * Sends the file with the presigned request, returns the HTTP status. Throws
+ * an `ApiError` of status 0 when the network failed, and only then: the queue
+ * stops for it. A file that can't be read is a `PermanentSyncError`.
+ */
 export type PutPhoto = (
     upload: PhotoUpload,
     control: UploadControl,
@@ -91,9 +95,7 @@ async function confirmPhoto(photoId: string): Promise<Identification | null> {
 
 /**
  * Uploads the file, however slow the network, as long as it moves on. A dead
- * upload is cancelled, not left to share the network with the next one. A
- * failure to reach the storage is reported like one of the API: the queue
- * goes on once the network is back.
+ * upload is cancelled, not left to share the network with the next one.
  */
 async function uploadFile(put: PutPhoto, upload: PhotoUpload) {
     const controller = new AbortController();
@@ -118,9 +120,6 @@ async function uploadFile(put: PutPhoto, upload: PhotoUpload) {
             put(upload, { signal: controller.signal, onProgress }),
             gaveUp,
         ]);
-    } catch (error) {
-        if (error instanceof ApiError) throw error;
-        throw new ApiError(0, "network_error", String(error));
     } finally {
         clearTimeout(deadline);
         clearTimeout(stall);

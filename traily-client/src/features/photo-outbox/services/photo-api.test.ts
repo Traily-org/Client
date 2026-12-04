@@ -119,6 +119,13 @@ describe("sendPhoto", () => {
         });
     });
 
+    it("does not take a file that can't be read for a network cut", async () => {
+        const unreadable = new Error("can't read the file");
+        const put = () => Promise.reject(unreadable);
+
+        await expect(send(put)).rejects.toBe(unreadable);
+    });
+
     it("cancels an upload that stalls", async () => {
         jest.useFakeTimers();
         const failed = jest.fn();
