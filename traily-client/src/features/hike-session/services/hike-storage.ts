@@ -68,15 +68,18 @@ function isFix(value: unknown): value is LocationFix {
     );
 }
 
+/** The track, kept point by point in its own table. */
+type SavedTrack = Pick<HikeTracking, "track" | "trackTimes">;
+
 /** Each field as saved, or its start value when it can't be used. */
-function parseTracking(value: unknown, track: LngLat[]): HikeTracking {
+function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
     const saved = isRecord(value) ? value : {};
     const number = (field: unknown) =>
         typeof field === "number" && Number.isFinite(field) ? field : 0;
     return {
         ...NO_TRACKING,
         ...saved,
-        track,
+        ...track,
         lastFix: isFix(saved.lastFix) ? saved.lastFix : null,
         distanceM: number(saved.distanceM),
         progressM: number(saved.progressM),
@@ -98,7 +101,7 @@ function parseTracking(value: unknown, track: LngLat[]): HikeTracking {
  * Reads a saved session, whatever the version of the app that wrote it:
  * missing fields get their default, unknown ones are kept.
  */
-function parseSession(state: string, track: LngLat[]): HikeSession | null {
+function parseSession(state: string, track: SavedTrack): HikeSession | null {
     let value: unknown;
     try {
         value = JSON.parse(state);
@@ -130,14 +133,19 @@ export function createHikeStorage(db: SqlDatabase): HikeStorage {
                 [userId],
             );
             if (!row) return null;
-            const points = await db.all<{ lng: number; lat: number }>(
-                "SELECT lng, lat FROM hike_points WHERE user_id = ? ORDER BY seq",
+            const points = await db.all<{
+                lng: number;
+                lat: number;
+                recorded_at: number;
+            }>(
+                `SELECT lng, lat, recorded_at FROM hike_points
+                WHERE user_id = ? ORDER BY seq`,
                 [userId],
             );
-            const session = parseSession(
-                row.state,
-                points.map(({ lng, lat }): LngLat => [lng, lat]),
-            );
+            const session = parseSession(row.state, {
+                track: points.map(({ lng, lat }): LngLat => [lng, lat]),
+                trackTimes: points.map((point) => point.recorded_at),
+            });
             if (session?.status !== "running") return session;
             return {
                 ...session,
@@ -148,27 +156,29 @@ export function createHikeStorage(db: SqlDatabase): HikeStorage {
         },
         save: (userId, session, fromPoint) =>
             db.transaction(async (tx) => {
-                const { track, ...tracking } = session.tracking;
-                const now = Date.now();
+                const { track, trackTimes, ...tracking } = session.tracking;
                 await tx.run(
                     `INSERT INTO hike (user_id, state, saved_at)
                     VALUES (?, ?, ?)
                     ON CONFLICT (user_id) DO UPDATE SET
                         state = excluded.state, saved_at = excluded.saved_at`,
-                    [userId, JSON.stringify({ ...session, tracking }), now],
+                    [
+                        userId,
+                        JSON.stringify({ ...session, tracking }),
+                        Date.now(),
+                    ],
                 );
                 await tx.run(
                     "DELETE FROM hike_points WHERE user_id = ? AND seq >= ?",
                     [userId, fromPoint],
                 );
-                const recordedAt = session.tracking.lastFix?.timestamp ?? now;
                 for (let seq = fromPoint; seq < track.length; seq++) {
                     const [lng, lat] = track[seq];
                     await tx.run(
                         `INSERT INTO hike_points
                             (user_id, seq, lng, lat, recorded_at)
                         VALUES (?, ?, ?, ?, ?)`,
-                        [userId, seq, lng, lat, Math.round(recordedAt)],
+                        [userId, seq, lng, lat, Math.round(trackTimes[seq])],
                     );
                 }
             }),

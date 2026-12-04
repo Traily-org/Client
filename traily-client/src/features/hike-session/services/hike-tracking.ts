@@ -46,6 +46,7 @@ export const TRACK_MIN_STEP_M = 5;
 
 export const NO_TRACKING: HikeTracking = {
     track: [],
+    trackTimes: [],
     lastFix: null,
     distanceM: 0,
     progressM: 0,
@@ -130,6 +131,9 @@ export function addFix(
 
     return {
         track: grows ? [...tracking.track, fix.lngLat] : tracking.track,
+        trackTimes: grows
+            ? [...tracking.trackTimes, fix.timestamp]
+            : tracking.trackTimes,
         lastFix: fix,
         distanceM: tracking.distanceM + (grows ? step : 0),
         progressM: onRoute

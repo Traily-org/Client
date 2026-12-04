@@ -28,6 +28,7 @@ function hike(
         tracking: {
             ...NO_TRACKING,
             track,
+            trackTimes: track.map((_point, i) => 1_000 * (i + 1)),
             distanceM: 12.5,
             progressM: 10,
             lastFix:
@@ -35,7 +36,7 @@ function hike(
                     ? {
                           lngLat: track[track.length - 1],
                           accuracyM: 5,
-                          timestamp: 1_000,
+                          timestamp: 1_000 * track.length,
                       }
                     : null,
         },
@@ -108,7 +109,22 @@ describe("hike storage", () => {
         ).toEqual([
             { recorded_at: 1 },
             { recorded_at: 1 },
+            { recorded_at: 3_000 },
+        ]);
+    });
+
+    it("keeps when each point was recorded", async () => {
+        await storage.save("user-a", hike([A, B, C]), 0);
+
+        expect(
+            await db.all("SELECT recorded_at FROM hike_points ORDER BY seq"),
+        ).toEqual([
             { recorded_at: 1_000 },
+            { recorded_at: 2_000 },
+            { recorded_at: 3_000 },
+        ]);
+        expect((await storage.load("user-a"))?.tracking.trackTimes).toEqual([
+            1_000, 2_000, 3_000,
         ]);
     });
 
@@ -184,6 +200,7 @@ describe("hike storage", () => {
             ...NO_TRACKING,
             heading: 90,
             track: [A],
+            trackTimes: [1_000],
         });
     });
 
@@ -222,7 +239,12 @@ describe("hike storage", () => {
             status: "paused",
             elapsedBeforeMs: MINUTE,
             runningSince: null,
-            tracking: { ...NO_TRACKING, distanceM: 5, track: [A] },
+            tracking: {
+                ...NO_TRACKING,
+                distanceM: 5,
+                track: [A],
+                trackTimes: [1_000],
+            },
             remindersMuted: false,
         });
     });
