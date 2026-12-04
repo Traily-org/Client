@@ -27,9 +27,10 @@ const CENTER_SHRINK = 0.3;
 
 /**
  * How a trail got the focus: zooming in on it (the map stays where the user
- * put it) or a touch or long press on it (the map frames the trail).
+ * put it), a touch or long press on it, or a swipe on the preview from a
+ * nearby trail (the map frames the trail in both).
  */
-export type TrailFocusSource = "zoom" | "press";
+export type TrailFocusSource = "zoom" | "press" | "swipe";
 
 export interface TrailFocus {
     trailId: string;
@@ -75,8 +76,8 @@ export function pickZoomFocus(
 /**
  * Focus once the map settled on `viewport`. A focused trail that left the
  * screen loses it; a zoom focus also loses it when zooming back out. A
- * focus given by a press is never replaced by zooming while its trail is on
- * screen. `zoomFocus` false turns zoom focusing off (e.g. during a hike).
+ * focus given by a press or a swipe is never replaced by zooming while its
+ * trail is on screen. `zoomFocus` false turns zoom focusing off (e.g. during a hike).
  */
 export function focusAfterViewport(
     state: TrailFocusState,
@@ -98,7 +99,7 @@ export function focusAfterViewport(
     }
     if (focus?.source === "zoom" && (zoomedOut || !zoomFocus)) focus = null;
 
-    if (zoomFocus && focus?.source !== "press") {
+    if (zoomFocus && (!focus || focus.source === "zoom")) {
         const candidate = pickZoomFocus(viewport, trails);
         if (
             candidate &&
@@ -118,6 +119,11 @@ export function focusAfterViewport(
 /** Touch or long press on a trail: it takes the focus, whatever had it. */
 export function focusByPress(trailId: string): TrailFocusState {
     return { focus: { trailId, source: "press" }, dismissedId: null };
+}
+
+/** Swipe on the preview to a nearby trail: it takes the focus. */
+export function focusBySwipe(trailId: string): TrailFocusState {
+    return { focus: { trailId, source: "swipe" }, dismissedId: null };
 }
 
 /** Closes the preview, and keeps zooming from reopening it right away. */

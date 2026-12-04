@@ -10,6 +10,7 @@ import {
 import Animated, {
     FadeIn,
     FadeOut,
+    interpolate,
     useAnimatedReaction,
     useAnimatedStyle,
     type SharedValue,
@@ -23,6 +24,10 @@ import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 export const SEARCH_HEIGHT = 52;
+/** Room of the magnifier or back arrow, before the text. */
+const LEADING_SIZE = 40;
+/** What's left of it once a panel covers the results and hides the arrow. */
+const COVERED_LEADING_SIZE = 8;
 
 // Not in React Native's style types, but react-native-web passes it through
 // to drop the browser's focus ring.
@@ -78,6 +83,14 @@ export function SearchBar({
             transform: [{ translateX: -8 * cover }, { scale: 1 - 0.3 * cover }],
         };
     });
+    // The arrow's room closes as it fades: the text slides to the left.
+    const leadingSlotStyle = useAnimatedStyle(() => ({
+        width: interpolate(
+            coverProgress?.get() ?? 0,
+            [0, 1],
+            [LEADING_SIZE, COVERED_LEADING_SIZE],
+        ),
+    }));
     // The hidden arrow must not close the search under the finger.
     const [covered, setCovered] = useState(false);
     useAnimatedReaction(
@@ -121,31 +134,37 @@ export function SearchBar({
                     frostStyle,
                 ]}
             />
-            <Pressable
-                onPress={handleLeadingPress}
-                disabled={open && covered}
-                accessibilityRole="button"
-                accessibilityLabel={open ? "Fermer la recherche" : "Rechercher"}
-                hitSlop={6}
-                style={styles.leading}
-            >
-                <Animated.View style={[styles.leadingIcon, searchIconStyle]}>
-                    <Icon
-                        ios="magnifyingglass"
-                        material="search"
-                        size={22}
-                        color={inkMuted}
-                    />
-                </Animated.View>
-                <Animated.View style={[styles.leadingIcon, backIconStyle]}>
-                    <Icon
-                        ios="chevron.left"
-                        material="arrow_back"
-                        size={22}
-                        color={ink}
-                    />
-                </Animated.View>
-            </Pressable>
+            <Animated.View style={[styles.leadingSlot, leadingSlotStyle]}>
+                <Pressable
+                    onPress={handleLeadingPress}
+                    disabled={open && covered}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                        open ? "Fermer la recherche" : "Rechercher"
+                    }
+                    hitSlop={6}
+                    style={styles.leading}
+                >
+                    <Animated.View
+                        style={[styles.leadingIcon, searchIconStyle]}
+                    >
+                        <Icon
+                            ios="magnifyingglass"
+                            material="search"
+                            size={22}
+                            color={inkMuted}
+                        />
+                    </Animated.View>
+                    <Animated.View style={[styles.leadingIcon, backIconStyle]}>
+                        <Icon
+                            ios="chevron.left"
+                            material="arrow_back"
+                            size={22}
+                            color={ink}
+                        />
+                    </Animated.View>
+                </Pressable>
+            </Animated.View>
             <TextInput
                 ref={inputRef}
                 value={query}
@@ -197,7 +216,9 @@ const styles = StyleSheet.create({
         paddingRight: 10,
     },
     round: { borderRadius: SEARCH_HEIGHT / 2 },
-    leading: { width: 40, height: 40 },
+    // Clips the faded arrow while the room closes.
+    leadingSlot: { height: LEADING_SIZE, overflow: "hidden" },
+    leading: { width: LEADING_SIZE, height: LEADING_SIZE },
     leadingIcon: {
         ...StyleSheet.absoluteFill,
         alignItems: "center",
