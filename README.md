@@ -170,7 +170,7 @@ Depuis `traily-client/` : `pnpm test:watch` pour le mode interactif, `pnpm exec 
 
 ## Tests E2E
 
-Maestro lance l'app sur un émulateur Android, avec une API simulée par Microcks à partir du contrat OpenAPI du backend. Prérequis, commandes et mise à jour des réponses simulées : [doc/e2e-tests.md](doc/e2e-tests.md).
+Maestro lance l'app sur un émulateur Android, avec une API simulée par Microcks à partir du contrat OpenAPI du backend. Prérequis, commandes et réponses manquantes : [doc/e2e-tests.md](doc/e2e-tests.md).
 
 ## Licence
 

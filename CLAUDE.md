@@ -62,7 +62,6 @@ pnpm typecheck && pnpm lint && pnpm format:check && pnpm test:coverage   # les 4
 pnpm test                                                                # tests seuls, sans couverture
 pnpm exec jest src/chemin/fichier.test.ts                                # un seul fichier de test
 pnpm exec jest -t "nom du test"                                          # un seul test
-task e2e:contract                                                        # réponses simulées des tests E2E encore conformes au contrat du backend ?
 pnpm expo install <paquet>                                               # ajouter un module Expo (version alignée sur le SDK)
 pnpm expo install --check                                                # versions alignées sur le SDK 57 (--fix pour corriger)
 ```
@@ -102,7 +101,7 @@ traily-client/
     utils/bounds.ts            # boîtes [ouest, sud, est, nord] : englobante, marge, inclusion, intersection, ligne qui traverse une boîte ; type Viewport (zone + zoom)
     global.css                 # directives Tailwind + variables de polices web
   scripts/dev-build.mjs        # suivi par empreinte native des development builds (appelé par Taskfile)
-  e2e/                         # tests E2E : parcours Maestro (flows/), API simulée par Microcks et vérifiée contre l'OpenAPI du backend (mocks/) ; voir doc/e2e-tests.md
+  e2e/                         # tests E2E : parcours Maestro (flows/) ; API simulée par Microcks depuis le contrat OpenAPI du backend ; voir doc/e2e-tests.md
   eas.json                     # profil EAS `development`
   Dockerfile, docker-compose.yml, Taskfile.yml, .env.example   # environnement de dev
 ```

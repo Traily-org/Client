@@ -7,7 +7,7 @@ Un parcours lance l'app Android, se connecte et attend que la carte soit chargé
 ## Choix
 
 - **Maestro** pilote l'app. Expo le documente pour ses tests E2E, et il fonctionne avec le development build sans modifier le projet natif. Écarté : Detox, qui demande une configuration native et dont Expo a archivé le guide.
-- **Microcks** simule l'API à partir du contrat OpenAPI du backend, téléchargé à chaque démarrage depuis sa branche `develop`. Le contrat n'a pas d'exemple de connexion réussie : nos réponses sont dans `traily-client/e2e/mocks/`, et Microcks les ajoute au contrat.
+- **Microcks** simule l'API à partir du contrat OpenAPI du backend (`internal/adapters/http/openapi.yaml`), importé tel quel. Ses exemples nommés sont les seules réponses simulées : le Client ne contient ni exemple, ni copie du contrat. Leur conformité au contrat et à la vraie API est vérifiée côté backend ([TRA-164](https://linear.app/traily/issue/TRA-164), [TRA-165](https://linear.app/traily/issue/TRA-165)).
 
 ## Prérequis
 
@@ -15,6 +15,9 @@ Un parcours lance l'app Android, se connecte et attend que la carte soit chargé
 - [Maestro](https://docs.maestro.dev) 2.13.0
 - un émulateur Android démarré, avec le [development build](../README.md#development-build) installé
 - `EXPO_PUBLIC_MAPBOX_TOKEN` dans `traily-client/.env`
+- le repo [`backend`](https://github.com/Traily-org/backend) cloné à côté de celui-ci, sur `develop` et à jour (`git pull`) : les réponses simulées sont celles de ce clone
+
+Le development build doit contenir les modules natifs du code testé. Sinon l'app affiche « Cannot find native module » et le parcours échoue avant l'écran de connexion : refaire un build.
 
 Expo refuse de démarrer si `.env` contient `REACT_NATIVE_PACKAGER_HOSTNAME`, même vide : supprimer la ligne, ou la déplacer dans `.env.local`.
 
@@ -23,7 +26,7 @@ Expo refuse de démarrer si `.env` contient `REACT_NATIVE_PACKAGER_HOSTNAME`, m�
 Depuis `traily-client/` :
 
 ```bash
-task e2e:mocks    # vérifie les réponses simulées, puis les sert sur le port 8585
+task e2e:mocks    # sert l'API simulée sur le port 8585
 task e2e:start    # Metro, branché sur l'API simulée ; à laisser tourner
 ```
 
@@ -32,6 +35,12 @@ Dans un second terminal :
 ```bash
 task e2e:run      # lance les parcours
 task e2e:mocks:stop
+```
+
+Si le backend est cloné ailleurs, indiquer le chemin du contrat, absolu ou relatif à `traily-client/` :
+
+```bash
+OPENAPI_SPEC=~/autre/dossier/internal/adapters/http/openapi.yaml task e2e:mocks
 ```
 
 Les captures et les journaux de chaque essai sont dans `traily-client/.expo/e2e/`.
@@ -46,39 +55,17 @@ export JAVA_HOME=$HOME/android-tools/jdk
 
 Essayé avec WSL en réseau `mirrored` (`networkingMode=mirrored` dans `.wslconfig`).
 
-## Quand les réponses simulées ne sont plus à jour
+## Il manque une réponse
 
-`task e2e:mocks` compare nos réponses au contrat du jour et refuse de démarrer si elles ne le respectent plus. `task e2e:contract` fait la même vérification seule, sans émulateur.
+Microcks répond 400 quand aucun exemple du contrat ne correspond à la requête. Dans le parcours, la connexion échoue alors et « Rechercher » n'apparaît pas.
 
-| Message | Cause |
-| --- | --- |
-| `absent du contrat` | la route a été supprimée ou renommée |
-| `required property '…' not found` | la réponse a un nouveau champ obligatoire |
-| `property '…' is not defined in the schema` | le champ a été retiré |
-| `Expecting 200 but got 400` | la requête ne respecte plus le contrat, par exemple un nouveau champ obligatoire |
-| `le contrat est « … », les exemples visent « … »` | le nom ou la version de l'API a changé |
-
-Corriger `examples.yaml`, **puis vérifier le code de l'app qui utilise cette route** : il est probablement touché aussi. Si la version de l'API change, la modifier dans `examples.yaml`, `metadata.yaml` et l'URL de `e2e:start` (`Taskfile.yml`).
-
-La vérification porte sur la forme des échanges, pas sur le comportement du backend.
-
-## Simuler une nouvelle route
-
-1. Ajouter la requête et la réponse dans `examples.yaml`, sous `"MÉTHODE /chemin"` comme dans le contrat.
-2. S'il y a plusieurs réponses possibles, ajouter dans `metadata.yaml` la règle qui choisit l'exemple.
-3. Lancer `task e2e:contract`.
-
-Deux pièges : Microcks ne lit pas les ancres YAML (`&`, `*`), et il refuse les e-mails en `.test`.
-
-`E2E_OPENAPI` remplace le contrat par une autre URL ou un fichier, par exemple celui d'une branche du backend :
-
-```bash
-E2E_OPENAPI=~/projects/traily/backend/internal/adapters/http/openapi.yaml task e2e:contract
-```
+- **Exemple absent :** le demander côté backend (TRA-164), ne pas l'écrire dans le Client. Tant que TRA-164 n'est pas terminé, le contrat n'a pas d'exemple de connexion et le parcours ne peut pas réussir.
+- **Compte ou identifiant différent :** les parcours utilisent ceux des exemples du contrat. Les lire dans `openapi.yaml`, ne pas en inventer.
+- **Version de l'API changée :** l'URL simulée la contient. La modifier dans `e2e:start` (`Taskfile.yml`).
 
 ## Reprise en CI
 
 La CI ne lance pas encore ces tests ; c'est prévu avec le pipeline mobile ([TRA-100](https://linear.app/traily/issue/TRA-100)).
 
-- **`task e2e:contract`** demande Docker, Node et les dépendances du projet, et un accès à GitHub et à quay.io. À lancer à chaque PR : sans cela, personne n'est prévenu d'un changement du backend tant que la commande n'est pas lancée à la main.
-- **Le parcours** demande en plus un émulateur, l'APK du development build et le secret `EXPO_PUBLIC_MAPBOX_TOKEN`. L'affichage de la carte sur un émulateur sans carte graphique n'a pas été essayé. Mapbox facture au nombre d'utilisateurs actifs : chaque émulateur neuf peut compter pour un.
+- **L'API simulée** demande Docker, go-task, curl et un accès à quay.io. Récupérer `develop` du backend (checkout), donner le chemin de son `openapi.yaml` dans `OPENAPI_SPEC`, puis lancer `task e2e:mocks`.
+- **Le parcours** (`task e2e:start`, puis `task e2e:run`) demande en plus Node et les dépendances du projet, Java, Maestro, un émulateur, l'APK du development build et le secret `EXPO_PUBLIC_MAPBOX_TOKEN`. L'affichage de la carte sur un émulateur sans carte graphique n'a pas été essayé. Mapbox facture au nombre d'utilisateurs actifs : chaque émulateur neuf peut compter pour un.
