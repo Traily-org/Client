@@ -88,6 +88,18 @@ describe("saved trails", () => {
         },
     );
 
+    it.each([undefined, null, "extreme", "toString"])(
+        "leaves out a trail whose difficulty is %s",
+        async (difficulty) => {
+            await (await launch()).save(trail("a"));
+            await db.run("UPDATE saved_trails SET data = ?", [
+                JSON.stringify({ ...trail("a"), difficulty }),
+            ]);
+
+            expect((await launch()).get("a")).toBeUndefined();
+        },
+    );
+
     it.each<[string, () => Promise<SqlDatabase | null>]>([
         ["no database", async () => null],
         ["a database that fails", () => Promise.reject(new Error("locked"))],

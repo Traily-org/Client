@@ -1,6 +1,9 @@
 import { getDatabase, type SqlDatabase } from "@/lib/db";
 
+import { DIFFICULTY } from "../components/trail-difficulty";
 import type { TrailDetails } from "../types";
+
+const DIFFICULTIES: readonly unknown[] = Object.keys(DIFFICULTY);
 
 /** Trails kept on the phone, the last picked ones. */
 export const MAX_SAVED_TRAILS = 20;
@@ -25,6 +28,7 @@ function isTrailDetails(value: unknown): value is TrailDetails {
     return (
         typeof trail.id === "string" &&
         typeof trail.name === "string" &&
+        DIFFICULTIES.includes(trail.difficulty) &&
         typeof trail.cover === "object" &&
         trail.cover !== null &&
         typeof trail.creator === "object" &&
