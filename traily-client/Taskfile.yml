@@ -64,6 +64,41 @@ tasks:
         cmds:
             - pnpm test:coverage
 
+    e2e:mocks:
+        desc: serve the mocked API for the E2E tests (Microcks in Docker), from the backend's OpenAPI contract
+        vars:
+            OPENAPI_SPEC: '{{.OPENAPI_SPEC | default "../../backend/internal/adapters/http/openapi.yaml"}}'
+        preconditions:
+            - sh: test -f "{{.OPENAPI_SPEC}}"
+              msg: "Contract not found: {{.OPENAPI_SPEC}}. Clone the backend next to this repo, or set OPENAPI_SPEC."
+        cmds:
+            - docker rm --force traily-e2e-microcks
+            - docker run --detach --name traily-e2e-microcks --publish 127.0.0.1:8585:8080 quay.io/microcks/microcks-uber:1.16.0
+            - curl -fs --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:8585/api/health
+            - curl -fsS -F "file=@{{.OPENAPI_SPEC}}" "http://localhost:8585/api/artifact/upload?mainArtifact=true"
+
+    e2e:mocks:stop:
+        desc: stop the mocked API
+        cmds:
+            - docker rm --force traily-e2e-microcks
+
+    e2e:start:
+        desc: start the dev server against the mocked API (the cache is cleared, or the bundle keeps the previous API URL)
+        interactive: true
+        cmds:
+            - EXPO_PUBLIC_API_URL=http://localhost:8585/rest/Traily+API/1.0.0 pnpm start --clear
+
+    e2e:run:
+        desc: run the E2E flows on the connected Android device (needs e2e:mocks and e2e:start)
+        vars:
+            ADB: '{{.ADB | default "adb"}}'
+            MAESTRO: '{{.MAESTRO | default "maestro"}}'
+        cmds:
+            # The device reaches Metro and the mocked API on its own localhost.
+            - "{{.ADB}} reverse tcp:8081 tcp:8081"
+            - "{{.ADB}} reverse tcp:8585 tcp:8585"
+            - "{{.MAESTRO}} test --test-output-dir .expo/e2e e2e/flows"
+
     docker:dev:
         desc: run the Expo dev server in Docker, removing the container on stop
         cmds:

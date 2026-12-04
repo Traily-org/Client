@@ -1,0 +1,29 @@
+appId: com.traily.app
+name: Lancement, connexion et carte
+---
+- clearState
+# Starts the development build straight on Metro. Opened first with launchApp,
+# its launcher would drop a link received while it is still starting. The two
+# `disable` flags keep the developer menu and its button off the screen.
+- openLink: exp+traily://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081&disableAutoLaunch=1&disableFab=1
+# The first bundle takes a while.
+- extendedWaitUntil:
+      visible: "Connexion"
+      timeout: 300000
+- tapOn:
+      id: login-email
+- inputText: alice@traily.dev
+- tapOn:
+      id: login-password
+- inputText: traily-dev-password
+- hideKeyboard
+- tapOn: "Se connecter"
+- extendedWaitUntil:
+      visible: "Rechercher"
+      timeout: 30000
+- assertVisible: "Paramètres"
+- extendedWaitUntil:
+      visible:
+          id: map-ready
+      timeout: 90000
+- takeScreenshot: map-ready

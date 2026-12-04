@@ -81,7 +81,7 @@ src/
 - Premiers tests : styles et attributions de la carte, choix du fond et session de randonnée. Ajouter les mappers DTO et utilitaires géo lors de leur création.
 - Couverture : seuil bloquant en CI de 60 % (lignes, instructions, fonctions) et 50 % (branches).
 - Modules natifs mockés, pas de snapshots, `describe` par unité et `it` en langage naturel (Quality Plan).
-- E2E (Yohan, OBS) : choisir un outil adapté aux dev builds (à évaluer : Maestro, Detox), puis un premier parcours « lancement → accueil → carte » et un job CI dédié.
+- E2E (Yohan, OBS) : **TRA-132** met en place Maestro et un premier parcours « lancement → connexion → carte », sur une API simulée par Microcks ([e2e-tests.md](e2e-tests.md)). Le job CI dédié reste à faire avec le pipeline mobile (TRA-100).
 
 ### 1.7 Builds
 
@@ -135,7 +135,7 @@ Endpoints prévus par ARCHITECTURE.md, à confirmer avec l'équipe backend. Leur
 | Cible web                 | produit / outil de dev                                                                                                      | outil de dev (MVP mobile) ; ne pas investir dans le web de prod. Le repo `Web-app` porte la modération (TRA-125)                                                                                     |
 | Tuiles de carte           | build quotidien Protomaps / extrait régional hébergé / fournisseur tiers (Esri, utilisé pour les modes satellite et relief) | extrait régional `.pmtiles` hébergé sur S3/MinIO (Arthur B., « tuiles offline » du PBS) + stratégie hors ligne ; garder Esri seulement si ses conditions d'utilisation le permettent                 |
 | Formulaires               | faits main / `react-hook-form` + `zod`                                                                                      | `react-hook-form` + `zod` (schémas partageables avec les DTO)                                                                                                                                        |
-| Outil E2E                 | Maestro / Detox / autre                                                                                                     | évaluer sur un dev build (owner : Yohan)                                                                                                                                                             |
+| Outil E2E                 | Maestro / Detox / autre                                                                                                     | Maestro, retenu par TRA-132                                                                                                                                                                          |
 
 ## Tickets Linear proposés (phases 0 et 1)
 

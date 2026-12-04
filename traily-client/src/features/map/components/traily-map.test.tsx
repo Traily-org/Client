@@ -351,6 +351,13 @@ describe("TrailyMap", () => {
         });
     });
 
+    it("tells the e2e tests when the map is loaded", () => {
+        renderMap();
+        expect(screen.getByTestId("map-loading")).toBeTruthy();
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        expect(screen.getByTestId("map-ready")).toBeTruthy();
+    });
+
     it("frames the picked trail once the map is loaded", () => {
         renderMap({ trails: [TRAIL], framedTrail: { trailId: "semnoz" } });
         expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
