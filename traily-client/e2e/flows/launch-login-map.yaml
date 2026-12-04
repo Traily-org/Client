@@ -12,10 +12,10 @@ name: Lancement, connexion et carte
       timeout: 300000
 - tapOn:
       id: login-email
-- inputText: e2e@traily.dev
+- inputText: alice@traily.dev
 - tapOn:
       id: login-password
-- inputText: e2e-password
+- inputText: traily-dev-password
 - hideKeyboard
 - tapOn: "Se connecter"
 - extendedWaitUntil:
