@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 
 /** Species identification returned by the API once a photo is confirmed. */
 export interface Identification {
@@ -46,17 +47,112 @@ interface ConfirmDto {
     identification: Identification | null;
 }
 
+/** An upload without any progress for this long is taken for dead. */
+export const UPLOAD_STALL_MS = 60_000;
+/** Longest upload: the presigned url is refused after 15 minutes. */
+export const UPLOAD_MAX_MS = 14 * 60_000;
+
+/** How an upload is followed, and cancelled when it goes nowhere. */
+export interface UploadControl {
+    signal: AbortSignal;
+    onProgress(): void;
+}
+
+/**
+ * Sends the file with the presigned request, returns the HTTP status. Throws
+ * an `ApiError` of status 0 when the network failed, and only then: the queue
+ * stops for it. A file that can't be read is a `PermanentSyncError`.
+ */
+export type PutPhoto = (
+    upload: PhotoUpload,
+    control: UploadControl,
+) => Promise<number>;
+
+/** What an attempt keeps for the next one, when it is cut. */
+export interface PhotoResume {
+    /** Id the server gave in an earlier attempt, null on the first one. */
+    photoId: string | null;
+    savePhotoId(photoId: string): Promise<void>;
+    /** Throws once the photo's account is no longer the signed-in one. */
+    checkActive(): void;
+}
+
+/** The server has no file for this photo, or dropped it (after 24 h). */
+function isFileMissing(error: unknown): boolean {
+    return (
+        error instanceof ApiError &&
+        (error.status === 404 || error.status === 409)
+    );
+}
+
+async function confirmPhoto(photoId: string): Promise<Identification | null> {
+    const { identification } = await apiClient.request<ConfirmDto>(
+        `/photos/${photoId}/confirm`,
+        { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
+    );
+    return identification;
+}
+
+/**
+ * Uploads the file, however slow the network, as long as it moves on. A dead
+ * upload is cancelled, not left to share the network with the next one.
+ */
+async function uploadFile(put: PutPhoto, upload: PhotoUpload) {
+    const controller = new AbortController();
+    let giveUp = (_error: ApiError) => {};
+    const gaveUp = new Promise<never>((_resolve, reject) => {
+        giveUp = reject;
+    });
+    const stop = () => {
+        giveUp(new ApiError(0, "timeout", "the photo upload stalled"));
+        controller.abort();
+    };
+    const deadline = setTimeout(stop, UPLOAD_MAX_MS);
+    let stall = setTimeout(stop, UPLOAD_STALL_MS);
+    const onProgress = () => {
+        clearTimeout(stall);
+        if (!controller.signal.aborted) {
+            stall = setTimeout(stop, UPLOAD_STALL_MS);
+        }
+    };
+    try {
+        return await Promise.race([
+            put(upload, { signal: controller.signal, onProgress }),
+            gaveUp,
+        ]);
+    } finally {
+        clearTimeout(deadline);
+        clearTimeout(stall);
+    }
+}
+
 /**
  * Sends one outbox photo: asks the API for a presigned upload, lets `put`
  * send the file with it (native or web), then confirms it, which runs the
  * species identification. `put` returns the HTTP status of the upload.
- * shortcut: the API picks the photo id, so a retry after a lost confirm answer uploads the photo again; send a client id once the API accepts one.
+ *
+ * Cut at any step, the next attempt first confirms the photo of the last
+ * one: its file may have arrived. Only a photo without file starts over, and
+ * the server drops the abandoned one, never confirmed. So a photo is never
+ * confirmed twice. Confirming again gives no identification, though: it is
+ * lost if the answer of the first confirm is.
  */
 export async function sendPhoto(
     contentType: string,
     sizeBytes: number,
-    put: (upload: PhotoUpload) => Promise<number>,
+    put: PutPhoto,
+    resume: PhotoResume,
 ): Promise<Identification | null> {
+    if (resume.photoId !== null) {
+        resume.checkActive();
+        try {
+            return await confirmPhoto(resume.photoId);
+        } catch (error) {
+            if (!isFileMissing(error)) throw error;
+        }
+    }
+
+    resume.checkActive();
     const { photo, upload } = await apiClient.request<RequestUploadDto>(
         "/photos",
         {
@@ -64,13 +160,22 @@ export async function sendPhoto(
             body: { content_type: contentType, size_bytes: sizeBytes },
         },
     );
-    const status = await put(upload);
+    // Signed out while the server answered: the photo may be the next user's.
+    resume.checkActive();
+    await resume.savePhotoId(photo.id);
+    const status = await uploadFile(put, upload);
     if (status < 200 || status >= 300) {
         throw new Error(`storage refused the photo (${status})`);
     }
-    const { identification } = await apiClient.request<ConfirmDto>(
-        `/photos/${photo.id}/confirm`,
-        { method: "POST", timeoutMs: CONFIRM_TIMEOUT_MS },
-    );
-    return identification;
+
+    resume.checkActive();
+    try {
+        return await confirmPhoto(photo.id);
+    } catch (error) {
+        // Not a refusal of the photo: the queue tries again later.
+        if (isFileMissing(error)) {
+            throw new Error("the uploaded photo is not in the storage yet");
+        }
+        throw error;
+    }
 }

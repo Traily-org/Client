@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { type Bounds, getBounds } from "@/utils/bounds";
 
+import { savedTrails } from "../services/saved-trails";
 import * as nearbyArea from "../services/nearby-area";
 import * as trailsService from "../services/trails-service";
 import { getTrailDetails, getTrailRoute } from "../services/trails-service";
@@ -130,6 +131,20 @@ describe("useHomeMapTrails", () => {
         // Dropping the trail doesn't bring the old preview back.
         rerender({});
         expect(result.current.previewTrailId).toBeUndefined();
+    });
+
+    it("keeps the trail picked for the hike on the phone", () => {
+        const { rerender } = renderHook(
+            (selectedTrailId: string | undefined) =>
+                useHomeMapTrails({ zoomFocus: true, selectedTrailId }),
+            { initialProps: undefined as string | undefined },
+        );
+        expect(savedTrails.get("parmelan")).toBeUndefined();
+
+        rerender("parmelan");
+        expect(savedTrails.get("parmelan")).toEqual(
+            getTrailDetails("parmelan"),
+        );
     });
 
     it("frames the trail picked right after swiping to it", () => {
