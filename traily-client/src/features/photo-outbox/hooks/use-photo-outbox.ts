@@ -51,10 +51,14 @@ export function usePhotoOutbox() {
             }),
         sendPhotos: () =>
             run(async () => {
+                const sentBefore = getSentPhotos();
                 await enqueuePendingPhotos();
                 await syncEngine.retryNow();
-                const left = countPendingPhotos();
-                return left > 0 ? `${left} en échec, gardée(s)` : null;
+                // Not the outbox: it also holds the other accounts' photos.
+                const { pending, failed } = syncEngine.getStatus();
+                const left = pending + failed;
+                if (left > 0) return `${left} en échec, gardée(s)`;
+                return getSentPhotos() === sentBefore ? "Rien à envoyer" : null;
             }),
     };
 }
