@@ -2,6 +2,7 @@ export { useCornerButtonSize } from "./components/corner-button";
 export {
     MapControls,
     type SearchResultsContext,
+    useBelowTopBar,
 } from "./components/map-controls";
 export { OfflineMapOffer } from "./components/offline-map-offer";
 export { TrailRouteMap } from "./components/trail-route-map";
@@ -33,8 +34,10 @@ export {
 export { getAllAttributions } from "./style/map-attributions";
 export { getMapStyle, type MapMode } from "./style/map-styles";
 export type {
+    HikeOrientation,
     MapHike,
     MapHikePosition,
+    FramedTrail,
     MapTrail,
     PhotoPin,
     TrailRouteMapProps,

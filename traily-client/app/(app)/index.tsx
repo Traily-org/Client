@@ -1,11 +1,13 @@
 import { type ErrorBoundaryProps, useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useSharedValue } from "react-native-reanimated";
 
 import { PhotoViewer } from "@/components/photo-viewer";
 import { SyncBanner } from "@/components/sync-banner";
 
 import {
     HikeActionBar,
+    HikeCompassButton,
     HikeRailButton,
     HikeRecenterButton,
     HikeStatusCard,
@@ -57,7 +59,9 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 // alone, focused, without a preview, until the trail is removed or the hike
 // ends. Once the hike starts, the map switches to the hike view (TRA-140):
 // the camera follows the walker, turned to their heading, until the map is
-// moved by hand (a button recenters it); on pause it shows the whole trail,
+// moved by hand (a button recenters it); the compass turns it north up or
+// back to the way ahead (north up only, outside a running hike); on pause it
+// shows the whole trail,
 // and the trail walked once the hike ends. On the Mapbox view, dragging moves
 // the camera on the trail's magnetic rail; dragged off it, the map is free
 // until a second button puts it back on the rail. A trail picked whose map
@@ -72,6 +76,8 @@ export default function MapScreen() {
     });
     const hikeMap = useHikeMap(mapTrails.selectedRoute);
     const cornerButtonSize = useCornerButtonSize();
+    // The map's bearing, which turns the compass needle.
+    const mapBearing = useSharedValue(0);
 
     function openTrail(trailId: string) {
         router.push({ pathname: "/trail/[trailId]", params: { trailId } });
@@ -84,7 +90,7 @@ export default function MapScreen() {
                 trails={mapTrails.trails}
                 highlightedTrailId={hike.trail?.id}
                 focusedTrailId={mapTrails.focusedTrailId}
-                framedTrailId={hike.trail?.id}
+                framedTrail={mapTrails.framedTrail}
                 pins={mapTrails.pins}
                 onPressPin={mapTrails.viewPin}
                 onViewportChange={mapTrails.updateViewport}
@@ -93,6 +99,14 @@ export default function MapScreen() {
                 hike={hikeMap.hike}
                 onStopFollowing={hikeMap.stopFollowing}
                 onLeaveRail={hikeMap.leaveRail}
+                bearing={mapBearing}
+                northRequest={hikeMap.northRequest}
+            />
+            <HikeCompassButton
+                orientation={hikeMap.compassOrientation}
+                following={hikeMap.following}
+                bearing={mapBearing}
+                onPress={hikeMap.pressCompass}
             />
             <HikeActionBar cornerButtonSize={cornerButtonSize} />
             <HikeRecenterButton
@@ -107,8 +121,10 @@ export default function MapScreen() {
             />
             <TrailPreview
                 trailId={mapTrails.previewTrailId}
+                order={mapTrails.previewOrder}
                 cornerButtonSize={cornerButtonSize}
                 onOpen={openTrail}
+                onSwipe={mapTrails.showNeighbor}
                 onClose={mapTrails.closeFocus}
             />
             <MapControls

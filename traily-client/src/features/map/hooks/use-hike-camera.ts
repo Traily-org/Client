@@ -41,6 +41,7 @@ import {
     clampToRoute,
     dragToRailMeters,
     magnetOffset,
+    type MeasuredRoute,
     measureRoute,
     nearestRailDistance,
     offsetAhead,
@@ -393,12 +394,15 @@ export function useHikeCamera({
     const follow = useEffectEvent((entering: boolean) => {
         if (!hike) return;
         const { lngLat, heading: walkerHeading } = hike.position;
-        const bearing = getAimBearing(
-            lngLat,
-            walkerHeading,
-            hike.upcomingRoute,
-            hike.offTrail,
-        );
+        const bearing =
+            hike.orientation === "north"
+                ? 0
+                : getAimBearing(
+                      lngLat,
+                      walkerHeading,
+                      hike.upcomingRoute,
+                      hike.offTrail,
+                  );
         // The max may drop meanwhile (battery saver): the relief's tilt
         // stays under it.
         const pitch = relief
@@ -455,6 +459,25 @@ export function useHikeCamera({
         wasFollowingRef.current = true;
         follow(entering);
     }, [following, lng, lat, heading]);
+    // Another orientation turns the map at once, as when the follow starts,
+    // rather than step by step with the walk.
+    const orientation = hike?.orientation ?? "heading";
+    const reorient = useEffectEvent(() => {
+        if (following) follow(true);
+    });
+    const lastOrientationRef = useRef(orientation);
+    useEffect(() => {
+        if (orientation === lastOrientationRef.current) return;
+        lastOrientationRef.current = orientation;
+        reorient();
+    }, [orientation]);
+
+    /** Bearing on the rail: along the route, or north up. */
+    function railFacing(rail: MeasuredRoute, distance: number): number {
+        return latestRef.current.hike?.orientation === "north"
+            ? 0
+            : railBearing(rail, distance);
+    }
 
     /** Meters the route's magnet reaches on each side, at the zoom now. */
     function magnetReach(): number {
@@ -529,7 +552,7 @@ export function useHikeCamera({
         const previous: RailView = railViewRef.current ?? {
             distance: target.distance,
             offset: wantedOffset,
-            bearing: railBearing(rail, target.distance),
+            bearing: railFacing(rail, target.distance),
             pitch: wantedPitch,
         };
 
@@ -545,7 +568,7 @@ export function useHikeCamera({
             elapsed,
             RAIL_FOLLOW_MS,
         );
-        const wantedBearing = railBearing(rail, distance);
+        const wantedBearing = railFacing(rail, distance);
         const turn = turnBetween(previous.bearing, wantedBearing);
         const view: RailView = {
             distance,

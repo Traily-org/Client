@@ -2,16 +2,18 @@ import { useEffect, useState } from "react";
 
 import type { ViewedPhoto } from "@/components/photo-viewer";
 import { mapOverlayColors } from "@/constants/theme-colors";
-import type { MapTrail, PhotoPin } from "@/features/map";
+import type { FramedTrail, MapTrail, PhotoPin } from "@/features/map";
 import type { Bounds, Viewport } from "@/utils/bounds";
 
 import { DIFFICULTY } from "../components/trail-difficulty";
 import { nextNearbyArea } from "../services/nearby-area";
 import { savedTrails } from "../services/saved-trails";
+import { carouselOrder } from "../services/trail-carousel";
 import {
     dismissFocus,
     focusAfterViewport,
     focusByPress,
+    focusBySwipe,
     NO_FOCUS,
     type TrailFocusState,
 } from "../services/trail-focus";
@@ -38,6 +40,19 @@ interface HomeMapTrails {
     /** Zoom the map last settled on. */
     zoom: number;
     focus: TrailFocusState;
+    /**
+     * Order the preview's swipes go through, set by the first swipe: the
+     * trail they started from, then the others from nearest to farthest
+     * (see trail-carousel). Kept while swiping, so trails loaded meanwhile
+     * don't shift it.
+     */
+    swipeOrder: string[];
+    /**
+     * Last trail the map was asked to frame: swiped to, or picked for the
+     * hike. A new object for each request, so picking the trail just
+     * swiped to frames it again.
+     */
+    framing: FramedTrail | null;
 }
 
 const INITIAL: HomeMapTrails = {
@@ -45,7 +60,14 @@ const INITIAL: HomeMapTrails = {
     trails: [],
     zoom: 0,
     focus: NO_FOCUS,
+    swipeOrder: [],
+    framing: null,
 };
+
+/** Frames the trail picked for the hike, if any. */
+function framingOf(selectedTrailId: string | undefined): FramedTrail | null {
+    return selectedTrailId ? { trailId: selectedTrailId } : null;
+}
 
 interface UseHomeMapTrailsOptions {
     /** Lets zooming in on a trail focus it. Off during a hike. */
@@ -77,14 +99,21 @@ export function useHomeMapTrails({
     zoomFocus,
     selectedTrailId,
 }: UseHomeMapTrailsOptions) {
-    const [state, setState] = useState(INITIAL);
+    const [state, setState] = useState(() => ({
+        ...INITIAL,
+        framing: framingOf(selectedTrailId),
+    }));
     const [viewedPhoto, setViewedPhoto] = useState<ViewedPhoto | null>(null);
     // A trail picked or dropped resets the focus: a preview left from before
     // must not come back once the hike's trail is removed.
     const [lastSelectedId, setLastSelectedId] = useState(selectedTrailId);
     if (selectedTrailId !== lastSelectedId) {
         setLastSelectedId(selectedTrailId);
-        setState((current) => ({ ...current, focus: NO_FOCUS }));
+        setState((current) => ({
+            ...current,
+            focus: NO_FOCUS,
+            framing: framingOf(selectedTrailId),
+        }));
     }
     const selected = selectedTrailId
         ? getTrailRoute(selectedTrailId)
@@ -114,6 +143,7 @@ export function useHomeMapTrails({
                 return current;
             }
             return {
+                ...current,
                 area: area ?? current.area,
                 trails,
                 zoom: viewport.zoom,
@@ -127,6 +157,34 @@ export function useHomeMapTrails({
         setState((current) => ({ ...current, focus: focusByPress(trailId) }));
     }
 
+    const previewTrailId = selected ? undefined : state.focus.focus?.trailId;
+    // A swipe goes on in the order of the first swipe; any other focus
+    // starts a new order from its trail.
+    const order = !previewTrailId
+        ? []
+        : state.focus.focus?.source === "swipe"
+          ? state.swipeOrder
+          : carouselOrder(state.trails, previewTrailId);
+    // A trail not among the loaded ones still gets its card, alone.
+    const previewOrder =
+        previewTrailId && !order.includes(previewTrailId)
+            ? [previewTrailId]
+            : order;
+
+    /** Swipe on the preview: shows the next (1) or previous (-1) trail. */
+    function showNeighbor(step: 1 | -1) {
+        if (!previewTrailId) return;
+        const trailId =
+            previewOrder[previewOrder.indexOf(previewTrailId) + step];
+        if (!trailId) return;
+        setState((current) => ({
+            ...current,
+            focus: focusBySwipe(trailId),
+            swipeOrder: previewOrder,
+            framing: { trailId },
+        }));
+    }
+
     function closeFocus() {
         setState((current) => {
             const focus = dismissFocus(current.focus);
@@ -134,7 +192,31 @@ export function useHomeMapTrails({
         });
     }
 
-    const previewTrailId = selected ? undefined : state.focus.focus?.trailId;
+    // Swiped to: framed by the map even when it is no longer among the
+    // loaded trails (the swipes moved the map to another area).
+    const swipedTrailId =
+        state.focus.focus?.source === "swipe"
+            ? state.focus.focus.trailId
+            : undefined;
+    const swipedRoute =
+        previewTrailId === swipedTrailId &&
+        swipedTrailId &&
+        !state.trails.some((trail) => trail.id === swipedTrailId)
+            ? getTrailRoute(swipedTrailId)
+            : undefined;
+    const shownTrails = selected
+        ? [selected]
+        : swipedRoute
+          ? [...state.trails, swipedRoute]
+          : state.trails;
+    // Only the trail picked for the hike while there is one, otherwise the
+    // trail swiped to (a pressed trail is framed by the map itself).
+    const framedTrail =
+        state.framing &&
+        state.framing.trailId === (selected?.id ?? swipedTrailId)
+            ? state.framing
+            : undefined;
+
     const focusedTrailId = selected?.id ?? previewTrailId;
     const focused = focusedTrailId
         ? getTrailDetails(focusedTrailId)
@@ -161,12 +243,20 @@ export function useHomeMapTrails({
     }
 
     return {
-        trails: toMapTrails(selected ? [selected] : state.trails),
+        trails: toMapTrails(shownTrails),
         /** Route of the trail picked for the hike, followed by the walker. */
         selectedRoute: selected?.route,
         focusedTrailId,
         /** Trail whose preview card shows, none while a trail is picked. */
         previewTrailId,
+        /** Trail the map frames: picked for the hike, or swiped to. */
+        framedTrail,
+        /**
+         * Trails the preview swipes through, the previewed one included:
+         * its neighbors peek on each side.
+         */
+        previewOrder,
+        showNeighbor,
         pins,
         viewedPhoto,
         updateViewport,

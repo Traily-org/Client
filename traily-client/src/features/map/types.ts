@@ -1,3 +1,5 @@
+import type { SharedValue } from "react-native-reanimated";
+
 import type { Viewport } from "@/utils/bounds";
 
 /**
@@ -15,6 +17,11 @@ export interface MapTrail {
 }
 
 /** Shared by the native and web `TrailyMap`, which must expose the same API. */
+/** A request to frame a trail: a new object frames it again. */
+export interface FramedTrail {
+    trailId: string;
+}
+
 export interface TrailyMapProps {
     /**
      * Extra space kept clear above the bottom safe area for the map chrome
@@ -35,10 +42,11 @@ export interface TrailyMapProps {
      */
     focusedTrailId?: string;
     /**
-     * Framed each time it changes, e.g. the trail picked for the hike, which
-     * may be anywhere when picked from the search.
+     * Trail to frame, e.g. the one picked for the hike, which may be
+     * anywhere when picked from the search. Framed each time a new object
+     * comes, even for the same trail.
      */
-    framedTrailId?: string;
+    framedTrail?: FramedTrail;
     /** Photo thumbnails pinned on the map, e.g. the focused trail's spots. */
     pins?: PhotoPin[];
     /** Touching a pin, e.g. to show its photo in large. */
@@ -69,6 +77,17 @@ export interface TrailyMapProps {
      * map now moves freely (see `MapHike.onRail`).
      */
     onLeaveRail?: () => void;
+    /**
+     * Written with the map's bearing (degrees clockwise from north) each
+     * time the camera turns, without a render: e.g. for a compass.
+     */
+    bearing?: SharedValue<number>;
+    /**
+     * Bumped to turn the map north up, keeping where it looks, how close
+     * and how tilted: the compass outside a running hike, whose camera
+     * turns the map itself.
+     */
+    northRequest?: number;
 }
 
 /** Where the walker is, and the way they face. */
@@ -122,7 +141,15 @@ export interface MapHike {
      * to put the camera back on the rail where it is closest.
      */
     onRail: boolean;
+    /**
+     * How the camera turns the map while it follows or rides the rail:
+     * towards the way ahead, or north up.
+     */
+    orientation: HikeOrientation;
 }
+
+/** Map turned towards the way ahead, or north up. */
+export type HikeOrientation = "heading" | "north";
 
 /** Photo thumbnail pinned on the map, e.g. a point of interest. */
 export interface PhotoPin {
@@ -143,4 +170,14 @@ export interface TrailRouteMapProps {
     pins?: PhotoPin[];
     /** Touching a pin, e.g. to show its photo in large. */
     onPressPin?: (pinId: string) => void;
+    /**
+     * False for a still view (gestures and pins off), e.g. a preview that
+     * opens the full map when touched. True by default.
+     */
+    interactive?: boolean;
+    /**
+     * Room taken by the system bars over a full-screen map: the framing
+     * keeps the route clear of it, and the Mapbox logo above it.
+     */
+    safeArea?: { top: number; bottom: number };
 }

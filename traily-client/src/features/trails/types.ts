@@ -16,7 +16,8 @@ export interface Trail {
     difficulty: TrailDifficulty;
     /**
      * Rough shape of the route, start first, normalized to a 0-1 box (y
-     * pointing down). Drawn as a small sketch on the trail card.
+     * pointing down). No longer drawn: the card left its sketch to the
+     * map (TRA-154).
      */
     sketch: [number, number][];
     cover: TrailPhoto;

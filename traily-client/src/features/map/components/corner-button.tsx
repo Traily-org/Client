@@ -5,7 +5,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/glass-button";
-import { ON_GLASS } from "@/components/glass-surface";
+import { useGlassColors } from "@/components/glass-surface";
 import { ENTER_DURATION } from "@/constants/motion";
 
 /**
@@ -55,6 +55,7 @@ export function CornerButton({
 }: CornerButtonProps) {
     const insets = useSafeAreaInsets();
     const contentHeight = useCornerButtonSize();
+    const { ink } = useGlassColors();
     const isLeft = corner === "left";
 
     return (
@@ -89,10 +90,7 @@ export function CornerButton({
                 }}
             >
                 {icon}
-                <Text
-                    className="text-xs font-semibold"
-                    style={{ color: ON_GLASS }}
-                >
+                <Text className="text-xs font-semibold" style={{ color: ink }}>
                     {label}
                 </Text>
             </GlassButton>

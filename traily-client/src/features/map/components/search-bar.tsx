@@ -10,23 +10,24 @@ import {
 import Animated, {
     FadeIn,
     FadeOut,
+    interpolate,
     useAnimatedReaction,
     useAnimatedStyle,
     type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import {
-    GlassSurface,
-    ON_GLASS,
-    ON_GLASS_MUTED,
-} from "@/components/glass-surface";
+import { GlassSurface, useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
 export const SEARCH_HEIGHT = 52;
+/** Room of the magnifier or back arrow, before the text. */
+const LEADING_SIZE = 40;
+/** What's left of it once a panel covers the results and hides the arrow. */
+const COVERED_LEADING_SIZE = 8;
 
 // Not in React Native's style types, but react-native-web passes it through
 // to drop the browser's focus ring.
@@ -63,12 +64,11 @@ export function SearchBar({
     coverProgress,
 }: SearchBarProps) {
     const inputRef = useRef<TextInput>(null);
-    // Light glass over the map; once the panel is open, the bar is a field
-    // on it and follows the theme.
+    // Glass over the map; once the panel is open, a field on the panel.
+    // Both follow the theme, so the text keeps its color as it opens.
     const colors = useThemeColors();
+    const { ink, inkMuted } = useGlassColors();
     const clearPress = usePressed();
-    const ink = open ? colors.foreground : ON_GLASS;
-    const inkMuted = open ? withAlpha(colors.foreground, 0.5) : ON_GLASS_MUTED;
 
     const frostStyle = useAnimatedStyle(() => ({
         opacity: openProgress.get(),
@@ -83,6 +83,14 @@ export function SearchBar({
             transform: [{ translateX: -8 * cover }, { scale: 1 - 0.3 * cover }],
         };
     });
+    // The arrow's room closes as it fades: the text slides to the left.
+    const leadingSlotStyle = useAnimatedStyle(() => ({
+        width: interpolate(
+            coverProgress?.get() ?? 0,
+            [0, 1],
+            [LEADING_SIZE, COVERED_LEADING_SIZE],
+        ),
+    }));
     // The hidden arrow must not close the search under the finger.
     const [covered, setCovered] = useState(false);
     useAnimatedReaction(
@@ -126,31 +134,37 @@ export function SearchBar({
                     frostStyle,
                 ]}
             />
-            <Pressable
-                onPress={handleLeadingPress}
-                disabled={open && covered}
-                accessibilityRole="button"
-                accessibilityLabel={open ? "Fermer la recherche" : "Rechercher"}
-                hitSlop={6}
-                style={styles.leading}
-            >
-                <Animated.View style={[styles.leadingIcon, searchIconStyle]}>
-                    <Icon
-                        ios="magnifyingglass"
-                        material="search"
-                        size={22}
-                        color={inkMuted}
-                    />
-                </Animated.View>
-                <Animated.View style={[styles.leadingIcon, backIconStyle]}>
-                    <Icon
-                        ios="chevron.left"
-                        material="arrow_back"
-                        size={22}
-                        color={ink}
-                    />
-                </Animated.View>
-            </Pressable>
+            <Animated.View style={[styles.leadingSlot, leadingSlotStyle]}>
+                <Pressable
+                    onPress={handleLeadingPress}
+                    disabled={open && covered}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                        open ? "Fermer la recherche" : "Rechercher"
+                    }
+                    hitSlop={6}
+                    style={styles.leading}
+                >
+                    <Animated.View
+                        style={[styles.leadingIcon, searchIconStyle]}
+                    >
+                        <Icon
+                            ios="magnifyingglass"
+                            material="search"
+                            size={22}
+                            color={inkMuted}
+                        />
+                    </Animated.View>
+                    <Animated.View style={[styles.leadingIcon, backIconStyle]}>
+                        <Icon
+                            ios="chevron.left"
+                            material="arrow_back"
+                            size={22}
+                            color={ink}
+                        />
+                    </Animated.View>
+                </Pressable>
+            </Animated.View>
             <TextInput
                 ref={inputRef}
                 value={query}
@@ -202,7 +216,9 @@ const styles = StyleSheet.create({
         paddingRight: 10,
     },
     round: { borderRadius: SEARCH_HEIGHT / 2 },
-    leading: { width: 40, height: 40 },
+    // Clips the faded arrow while the room closes.
+    leadingSlot: { height: LEADING_SIZE, overflow: "hidden" },
+    leading: { width: LEADING_SIZE, height: LEADING_SIZE },
     leadingIcon: {
         ...StyleSheet.absoluteFill,
         alignItems: "center",
@@ -213,9 +229,13 @@ const styles = StyleSheet.create({
         // above the absolutely positioned glass instead of under it.
         position: "relative",
         flex: 1,
-        height: "100%",
+        alignSelf: "stretch",
         marginLeft: 4,
         fontSize: 16,
+        // Android pads a TextInput top and bottom by default, which clipped
+        // the text in the bar: the whole height goes to the centered text.
+        paddingVertical: 0,
+        textAlignVertical: "center",
     },
     clear: {
         width: 28,

@@ -1,4 +1,5 @@
 export { HikeActionBar } from "./components/hike-action-bar";
+export { HikeCompassButton } from "./components/hike-compass-button";
 export { HikeRailButton } from "./components/hike-rail-button";
 export { HikeRecenterButton } from "./components/hike-recenter-button";
 export { HikeStatusCard } from "./components/hike-status-card";

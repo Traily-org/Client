@@ -8,12 +8,12 @@ import {
 } from "react-native";
 
 import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
-import { mapOverlayColors } from "@/constants/theme-colors";
 import { useIsOffline } from "@/hooks/use-is-offline";
+import { useThemeColors } from "@/hooks/use-theme-colors";
 import { syncEngine, useSyncStatus } from "@/lib/sync";
 
 import { GlassButton } from "./glass-button";
-import { GlassSurface, ON_GLASS } from "./glass-surface";
+import { GlassSurface, useGlassColors } from "./glass-surface";
 import { Icon } from "./icon";
 
 const PILL_HEIGHT = 36;
@@ -32,6 +32,8 @@ function countSends(count: number, state: string): string {
 export function SyncBanner() {
     const offline = useIsOffline();
     const { pending, failed } = useSyncStatus();
+    const colors = useThemeColors();
+    const { ink } = useGlassColors();
 
     const offlineText = offline
         ? pending > 0
@@ -61,9 +63,11 @@ export function SyncBanner() {
                         ios="wifi.slash"
                         material="wifi_off"
                         size={ICON_SIZE}
-                        color={mapOverlayColors.warning}
+                        color={colors.warning}
                     />
-                    <Text style={styles.text}>{offlineText}</Text>
+                    <Text style={[styles.text, { color: ink }]}>
+                        {offlineText}
+                    </Text>
                 </View>
             )}
             {failedText && (
@@ -77,9 +81,11 @@ export function SyncBanner() {
                         ios="exclamationmark.triangle.fill"
                         material="warning"
                         size={ICON_SIZE}
-                        color={mapOverlayColors.danger}
+                        color={colors.danger}
                     />
-                    <Text style={styles.text}>{failedText}</Text>
+                    <Text style={[styles.text, { color: ink }]}>
+                        {failedText}
+                    </Text>
                 </GlassButton>
             )}
         </View>
@@ -107,6 +113,5 @@ const styles = StyleSheet.create({
         flexShrink: 1,
         fontSize: 14,
         fontWeight: "600",
-        color: ON_GLASS,
     },
 });

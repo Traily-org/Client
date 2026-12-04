@@ -12,7 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GlassButton } from "@/components/glass-button";
-import { ON_GLASS } from "@/components/glass-surface";
+import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
 import {
     ENTER_DURATION,
@@ -28,6 +28,15 @@ import { SearchPanel } from "./search-panel";
 const SETTINGS_SIZE = 44;
 const TOP_BAR_GAP = 10;
 const TOP_BAR_MARGIN = 12;
+
+/**
+ * Where the room below the search bar starts, from the top of the screen:
+ * for what sits under the top bar, e.g. the hike card or the compass.
+ */
+export function useBelowTopBar(): number {
+    const insets = useSafeAreaInsets();
+    return insets.top + TOP_BAR_MARGIN + SEARCH_HEIGHT + TOP_BAR_GAP;
+}
 
 /** What the search results need to know about the search. */
 export interface SearchResultsContext {
@@ -69,6 +78,7 @@ export function MapControls({
 }: MapControlsProps) {
     const insets = useSafeAreaInsets();
     const router = useRouter();
+    const { ink } = useGlassColors();
     const [query, setQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     // Bumped on each opening so the results remount and cascade in again.
@@ -136,7 +146,7 @@ export function MapControls({
                         ios="person.2.fill"
                         material="group"
                         size={30}
-                        color={ON_GLASS}
+                        color={ink}
                     />
                 }
             />
@@ -150,7 +160,7 @@ export function MapControls({
                         ios="face.smiling"
                         material="sentiment_satisfied"
                         size={30}
-                        color={ON_GLASS}
+                        color={ink}
                     />
                 }
             />
@@ -217,7 +227,7 @@ export function MapControls({
                                 ios="gearshape.fill"
                                 material="settings"
                                 size={22}
-                                color={ON_GLASS}
+                                color={ink}
                             />
                         </Animated.View>
                     </GlassButton>

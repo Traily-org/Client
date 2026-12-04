@@ -5,7 +5,7 @@ import { HeaderCloseButton } from "@/components/header-close-button";
 import { AUTH_REQUIRED } from "@/constants/config";
 import { startHikePersistence } from "@/features/hike-session";
 import { usePhotoSync } from "@/features/photo-outbox";
-import { savedTrails } from "@/features/trails";
+import { savedTrails, SHEET_TOP_RADIUS } from "@/features/trails";
 import { useSyncTriggers } from "@/lib/sync";
 import { useSessionStore } from "@/store/session";
 
@@ -45,12 +45,21 @@ export default function AppLayout() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             {/* Trail sheet reached from outside the search (history, deep
                 links); the search raises its own panel. Draws its own header
-                (favorite, close). */}
+                (favorite, close) and grabber, as that panel: the native
+                grabber doesn't show on Android. */}
             <Stack.Screen
                 name="trail/[trailId]"
                 options={{
                     presentation: "formSheet",
-                    sheetGrabberVisible: true,
+                    sheetCornerRadius: SHEET_TOP_RADIUS,
+                    headerShown: false,
+                }}
+            />
+            {/* Map of a trail's route on the whole screen, over its sheet. */}
+            <Stack.Screen
+                name="trail-map/[trailId]"
+                options={{
+                    presentation: "fullScreenModal",
                     headerShown: false,
                 }}
             />

@@ -34,7 +34,8 @@
             ],
             "@rnmapbox/maps",
             "expo-secure-store",
-            "expo-sqlite"
+            "expo-sqlite",
+            ["expo-navigation-bar", { "hidden": true }]
         ],
         "experiments": {
             "typedRoutes": true,

@@ -34,15 +34,17 @@ interface MarkerSlot {
 }
 
 /**
- * Map of a route, framed on the whole line, with photo pins along it. It
- * zooms in and pans, but never zooms out past that framing, nor pans out of
- * it. No rotation or tilt.
+ * Map of a route, framed on the whole line, with photo pins along it.
+ * Interactive, it zooms in and pans, but never zooms out past that framing,
+ * nor pans out of it; otherwise it is a still view. No rotation or tilt.
  */
 export function TrailRouteMap({
     route,
     color,
     pins = [],
     onPressPin,
+    interactive = true,
+    safeArea,
 }: TrailRouteMapProps) {
     const colors = useThemeColors();
     const containerRef = useRef<HTMLDivElement>(null);
@@ -59,7 +61,14 @@ export function TrailRouteMap({
             container: containerRef.current,
             style: { version: 8, sources: {}, layers: [] },
             bounds: getBounds([...route, ...pins.map((pin) => pin.lngLat)]),
-            fitBoundsOptions: { padding: ROUTE_MAP_PADDING },
+            fitBoundsOptions: {
+                padding: {
+                    ...ROUTE_MAP_PADDING,
+                    top: ROUTE_MAP_PADDING.top + (safeArea?.top ?? 0),
+                    bottom: ROUTE_MAP_PADDING.bottom + (safeArea?.bottom ?? 0),
+                },
+            },
+            interactive,
             dragRotate: false,
             pitchWithRotate: false,
             touchPitch: false,
@@ -113,7 +122,7 @@ export function TrailRouteMap({
             setSlots([]);
             map.remove();
         };
-    }, [route, pins]);
+    }, [route, pins, interactive, safeArea?.top, safeArea?.bottom]);
 
     useEffect(() => {
         let cancelled = false;
@@ -148,7 +157,7 @@ export function TrailRouteMap({
                             photoUrl={marker.photoUrl}
                             label={marker.label}
                             onPress={
-                                onPressPin
+                                interactive && onPressPin
                                     ? () => onPressPin(marker.id)
                                     : undefined
                             }

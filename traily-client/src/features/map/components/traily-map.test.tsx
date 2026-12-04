@@ -92,6 +92,7 @@ const HIKE: MapHike = {
     paused: false,
     following: true,
     onRail: true,
+    orientation: "heading",
 };
 
 function renderMap(props: Parameters<typeof TrailyMap>[0] = {}) {
@@ -125,6 +126,63 @@ describe("TrailyMap", () => {
         expect(map.compassEnabled).toBe(false);
         expect(map.scaleBarEnabled).toBe(false);
         expect(rendered("Terrain")).toBe(true);
+    });
+
+    it("shows the base map's labels to the horizon, near ones only in a hike", () => {
+        const peaks = (props: { id?: string }) =>
+            props.id === "natural-point-label";
+        const { rerender } = render(<TrailyMap />);
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        const free = lastProps("SymbolLayer", peaks);
+        expect(free.existing).toBe(true);
+        expect(JSON.stringify(free.filter)).not.toContain(
+            "distance-from-center",
+        );
+
+        rerender(<TrailyMap hike={HIKE} />);
+        expect(
+            JSON.stringify(lastProps("SymbolLayer", peaks).filter),
+        ).toContain("distance-from-center");
+    });
+
+    it("touches a base map's labels only once its style has loaded", () => {
+        // Relief only: missing from the satellite style.
+        const contours = (props: { id?: string }) =>
+            props.id === "contour-label";
+        renderMap();
+        expect(rendered("SymbolLayer")).toBe(false);
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(rendered("SymbolLayer")).toBe(true);
+
+        // The battery saver turns the map to relief: the satellite labels
+        // go, and the relief ones wait for its style, or the map crashes.
+        mapbox.mock.props.mockClear();
+        act(() => setBatterySaverPreference("on"));
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/outdoors-v12",
+        );
+        expect(rendered("SymbolLayer")).toBe(false);
+
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(lastProps("SymbolLayer", contours).existing).toBe(true);
+    });
+
+    it("waits for a base map's style shown again before it had loaded", () => {
+        renderMap();
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+
+        // Satellite, relief, then satellite again before relief has loaded:
+        // the satellite style reloads.
+        act(() => setBatterySaverPreference("on"));
+        mapbox.mock.props.mockClear();
+        act(() => setBatterySaverPreference("off"));
+        expect(lastProps("MapView").styleURL).toBe(
+            "mapbox://styles/mapbox/satellite-streets-v12",
+        );
+        expect(rendered("SymbolLayer")).toBe(false);
+
+        act(() => lastProps("MapView").onDidFinishLoadingStyle());
+        expect(rendered("SymbolLayer")).toBe(true);
     });
 
     it("switches to the relief map picked in the settings", () => {
@@ -294,7 +352,7 @@ describe("TrailyMap", () => {
     });
 
     it("frames the picked trail once the map is loaded", () => {
-        renderMap({ trails: [TRAIL], framedTrailId: "semnoz" });
+        renderMap({ trails: [TRAIL], framedTrail: { trailId: "semnoz" } });
         expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
         act(() => lastProps("MapView").onDidFinishLoadingMap());
         expect(mapbox.mock.camera.setCamera).toHaveBeenCalledWith(
@@ -302,6 +360,21 @@ describe("TrailyMap", () => {
                 bounds: { ne: [6.2, 45.9], sw: [6.1, 45.8] },
             }),
         );
+    });
+
+    it("frames the same trail again for a new request", () => {
+        const { rerender } = renderMap({
+            trails: [TRAIL],
+            framedTrail: { trailId: "semnoz" },
+        });
+        act(() => lastProps("MapView").onDidFinishLoadingMap());
+        mapbox.mock.camera.setCamera.mockClear();
+
+        // e.g. swiped to, moved away, then picked for the hike.
+        rerender(
+            <TrailyMap trails={[TRAIL]} framedTrail={{ trailId: "semnoz" }} />,
+        );
+        expect(mapbox.mock.camera.setCamera).toHaveBeenCalledTimes(1);
     });
 
     it("pins photos and marks the focused trail's end", () => {
@@ -377,6 +450,61 @@ describe("TrailyMap", () => {
                 pitch: 0,
             }),
         );
+    });
+
+    it("turns the map north up, then back to the way ahead, at once", async () => {
+        const facing = (heading: number) =>
+            expect(mapbox.mock.camera.setCamera).toHaveBeenLastCalledWith(
+                expect.objectContaining({ heading }),
+            );
+        const view = renderMap({ hike: HIKE });
+        await waitFor(() =>
+            expect(mapbox.mock.camera.setCamera).toHaveBeenCalled(),
+        );
+        // Towards the route ahead, north-east of the walker.
+        const ahead = mapbox.mock.camera.setCamera.mock.lastCall?.[0].heading;
+        expect(ahead).toBeGreaterThan(0);
+
+        view.rerender(<TrailyMap hike={{ ...HIKE, orientation: "north" }} />);
+        await waitFor(() => facing(0));
+
+        view.rerender(<TrailyMap hike={HIKE} />);
+        await waitFor(() => facing(ahead));
+    });
+
+    it("turns north up on request, unless a running hike turns the map", () => {
+        const view = renderMap({ northRequest: 0 });
+        expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalled();
+        view.rerender(<TrailyMap northRequest={1} />);
+        expect(mapbox.mock.camera.setCamera).toHaveBeenLastCalledWith(
+            expect.objectContaining({ heading: 0 }),
+        );
+        expect(
+            mapbox.mock.camera.setCamera.mock.lastCall?.[0],
+        ).not.toHaveProperty("centerCoordinate");
+
+        mapbox.mock.camera.setCamera.mockClear();
+        view.rerender(<TrailyMap hike={HIKE} northRequest={2} />);
+        expect(mapbox.mock.camera.setCamera).not.toHaveBeenCalledWith(
+            expect.objectContaining({ heading: 0, animationDuration: 400 }),
+        );
+    });
+
+    it("writes the map's bearing for a compass", () => {
+        const bearing = { set: jest.fn() };
+        renderMap({ bearing: bearing as never });
+        act(() => {
+            lastProps("MapView").onCameraChanged({
+                properties: {
+                    center: [6, 45],
+                    zoom: 12,
+                    heading: 75,
+                    pitch: 0,
+                },
+                gestures: { isGestureActive: false },
+            } as never);
+        });
+        expect(bearing.set).toHaveBeenCalledWith(75);
     });
 
     it("draws the way back to the trail off the route", () => {
