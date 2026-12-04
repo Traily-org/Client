@@ -1,11 +1,9 @@
 import { Stack } from "expo-router";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
-import {
-    type HikePersistence,
-    startHikePersistence,
-} from "@/features/hike-session";
+import { AUTH_REQUIRED } from "@/constants/config";
+import { startHikePersistence } from "@/features/hike-session";
 import { usePhotoSync } from "@/features/photo-outbox";
 import { savedTrails } from "@/features/trails";
 import { useSyncTriggers } from "@/lib/sync";
@@ -22,17 +20,15 @@ function settingsModal(title: string) {
 
 /** Brings back what the phone kept of the account, then keeps it up to date. */
 function useOfflineData(userId: string | null) {
-    useEffect(() => {
-        let hike: HikePersistence | null = null;
-        let left = false;
-        // The trails first: the hike shows the one it follows.
-        void savedTrails.load().then(() => {
-            if (!left) hike = startHikePersistence(userId ?? "anonymous");
-        });
-        return () => {
-            left = true;
-            void hike?.stop();
-        };
+    // Before the screen is drawn: it must not show the last account's hike.
+    useLayoutEffect(() => {
+        // Signing out: these screens are about to go.
+        if (userId === null && AUTH_REQUIRED) return;
+        const hike = startHikePersistence(
+            userId ?? "anonymous",
+            savedTrails.load(),
+        );
+        return () => void hike.stop();
     }, [userId]);
 }
 

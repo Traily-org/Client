@@ -31,27 +31,40 @@ function logFailure(action: string, error: unknown) {
     if (__DEV__) console.log(`[hike] not ${action}: ${String(error)}`);
 }
 
-/** Account whose hike is in memory. */
-let currentUserId: string | null = null;
+/** Whose hike is in memory, and whether their saved one was read already. */
+let owner: { userId: string; restored: boolean } | null = null;
 
 /**
  * Brings back the hike an account had when the app closed, then saves it as it
  * goes: when its trail or state changes, at each new point of the track, and
  * at least every 30 s while it runs. Without a database, the hike stays
  * in memory.
+ *
+ * The hike of another account leaves the memory at once. The saved one comes
+ * back after `trailsLoaded`, which must not reject: it shows its trail. A hike
+ * in progress then replaces a trail picked or started meanwhile, which would
+ * otherwise be saved over it.
  */
 export function startHikePersistence(
     userId: string,
+    trailsLoaded: Promise<void>,
     getStorage: () => Promise<HikeStorage | null> = openStorage,
 ): HikePersistence {
     // Someone else's hike, safe in the database under their account.
-    if (currentUserId !== null && currentUserId !== userId) endHike();
-    currentUserId = userId;
+    if (owner && owner.userId !== userId) endHike();
+    // The same account signed in again: its hike in memory is the latest.
+    const kept =
+        owner?.userId === userId &&
+        owner.restored &&
+        getHikeSession().trail !== null;
+    const current = { userId, restored: kept };
+    owner = current;
 
     let storage: HikeStorage | null = null;
     /** What the database holds, null for no hike. */
     let saved: HikeSession | null = null;
-    let savedAt = 0;
+    /** Nothing was saved for `SAVE_INTERVAL_MS`. */
+    let overdue = false;
     /** State when it stopped: what follows is not this account's. */
     let last: HikeSession | null = null;
     let writing: Promise<void> | null = null;
@@ -65,9 +78,19 @@ export function startHikePersistence(
             session.status !== saved.status ||
             session.remindersMuted !== saved.remindersMuted ||
             session.tracking.track !== saved.tracking.track ||
-            (session.status === "running" &&
-                Date.now() - savedAt >= SAVE_INTERVAL_MS)
+            (session.status === "running" && overdue)
         );
+    }
+
+    /** Counts the interval again, from now. */
+    function restartTimer() {
+        overdue = false;
+        clearInterval(timer);
+        if (last) return;
+        timer = setInterval(() => {
+            overdue = true;
+            onChange();
+        }, SAVE_INTERVAL_MS);
     }
 
     async function save(target: HikeStorage, session: HikeSession) {
@@ -79,9 +102,10 @@ export function startHikePersistence(
         // A track only grows: the same first point means the same track.
         const before = saved?.tracking.track ?? [];
         const sameTrack = before[0] === session.tracking.track[0];
+        // From the state saved, not from the end of the write.
+        restartTimer();
         await target.save(userId, session, sameTrack ? before.length : 0);
         saved = session;
-        savedAt = Date.now();
     }
 
     // One write at a time, each with the latest state.
@@ -104,17 +128,18 @@ export function startHikePersistence(
     }
 
     async function restore() {
+        await trailsLoaded;
         try {
             storage = await getStorage();
             saved = (await storage?.load(userId)) ?? null;
-            savedAt = Date.now();
         } catch (error) {
             logFailure("restored", error);
         }
         if (last) return;
-        if (saved) restoreHike(saved);
+        if (saved && !kept) restoreHike(saved);
+        current.restored = true;
         unsubscribe = subscribeHikeSession(onChange);
-        timer = setInterval(onChange, SAVE_INTERVAL_MS);
+        restartTimer();
         onChange();
     }
 

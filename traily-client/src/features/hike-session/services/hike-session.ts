@@ -99,8 +99,11 @@ export function endHike() {
     update(IDLE);
 }
 
-/** Puts a saved hike back at launch. Ignored once a trail is picked. */
+/**
+ * Puts a saved hike back at launch. A trail picked meanwhile stays, unless the
+ * saved hike was in progress: that one can't be made again.
+ */
 export function restoreHike(saved: HikeSession) {
-    if (session.trail) return;
+    if (session.trail && saved.status === "idle") return;
     update(saved);
 }

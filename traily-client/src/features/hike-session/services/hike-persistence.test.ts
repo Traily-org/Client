@@ -45,7 +45,11 @@ describe("hike persistence", () => {
     let started: HikePersistence[];
 
     async function start(userId = "user-a") {
-        const persistence = startHikePersistence(userId, async () => storage);
+        const persistence = startHikePersistence(
+            userId,
+            Promise.resolve(),
+            async () => storage,
+        );
         started.push(persistence);
         await persistence.ready;
         return persistence;
@@ -104,12 +108,77 @@ describe("hike persistence", () => {
         await app.stop();
         endHike();
 
-        const persistence = startHikePersistence("user-a", async () => storage);
+        const persistence = startHikePersistence(
+            "user-a",
+            Promise.resolve(),
+            async () => storage,
+        );
         started.push(persistence);
         selectHikeTrail({ ...TRAIL, id: "parmelan" });
         await persistence.ready;
 
         expect(getHikeSession().trail?.id).toBe("parmelan");
+    });
+
+    it.each([
+        ["picked", () => {}],
+        ["started", () => startHike()],
+    ])(
+        "brings a paused hike back over a trail %s meanwhile",
+        async (_name, act) => {
+            const app = await start();
+            selectHikeTrail(TRAIL);
+            startHike();
+            walkTo(0);
+            pauseHike();
+            await settle();
+            const { track } = getHikeSession().tracking;
+            await app.stop();
+            endHike();
+            storage.save.mockClear();
+
+            const persistence = startHikePersistence(
+                "user-a",
+                Promise.resolve(),
+                async () => storage,
+            );
+            started.push(persistence);
+            selectHikeTrail({ ...TRAIL, id: "parmelan" });
+            act();
+            await persistence.ready;
+            await settle();
+
+            expect(getHikeSession()).toMatchObject({
+                trail: TRAIL,
+                status: "paused",
+                tracking: { track },
+            });
+            expect(storage.save).not.toHaveBeenCalled();
+            expect((await storage.load("user-a"))?.tracking.track).toEqual([
+                ROUTE[0],
+            ]);
+        },
+    );
+
+    it("does not bring back a hike ended while the database opens", async () => {
+        const first = await start();
+        selectHikeTrail(TRAIL);
+        startHike();
+        await settle();
+        await first.stop();
+        // The same account signs in again, its hike still in memory.
+        const second = startHikePersistence(
+            "user-a",
+            Promise.resolve(),
+            async () => storage,
+        );
+        started.push(second);
+        endHike();
+        await second.ready;
+        await settle();
+
+        expect(getHikeSession().trail).toBeNull();
+        expect(await storage.load("user-a")).toBeNull();
     });
 
     it("saves each change, and only the new points", async () => {
@@ -160,6 +229,32 @@ describe("hike persistence", () => {
         expect(getHikeSession().elapsedBeforeMs).toBeGreaterThanOrEqual(
             65_000 - SAVE_INTERVAL_MS,
         );
+    });
+
+    it("saves a running hike at least every 30 s, however slow the writes", async () => {
+        await start();
+        const real = storage.save.getMockImplementation();
+        storage.save.mockImplementation(async (...args) => {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            await real?.(...args);
+        });
+        selectHikeTrail(TRAIL);
+        // Out of step with the launch.
+        await jest.advanceTimersByTimeAsync(7_000);
+        startHike();
+        await settle();
+        storage.save.mockClear();
+        const times: number[] = [];
+        for (let second = 1; second <= 120; second++) {
+            await jest.advanceTimersByTimeAsync(1_000);
+            if (storage.save.mock.calls.length > times.length) {
+                times.push(second);
+            }
+        }
+
+        expect(times).toEqual([30, 60, 90, 120]);
+        // Lets the last write end.
+        await jest.advanceTimersByTimeAsync(200);
     });
 
     it("keeps the time of a walker without a usable fix", async () => {
@@ -260,6 +355,48 @@ describe("hike persistence", () => {
         });
     });
 
+    it("hides the hike of the last account at once", async () => {
+        const first = await start("user-a");
+        selectHikeTrail(TRAIL);
+        startHike();
+        await settle();
+        void first.stop();
+        let loadTrails = () => {};
+        const trailsLoaded = new Promise<void>((resolve) => {
+            loadTrails = resolve;
+        });
+        started.push(
+            startHikePersistence("user-b", trailsLoaded, async () => storage),
+        );
+
+        expect(getHikeSession()).toMatchObject({ trail: null, status: "idle" });
+        loadTrails();
+    });
+
+    it("waits for the trails before it brings the hike back", async () => {
+        const app = await start();
+        selectHikeTrail(TRAIL);
+        await settle();
+        await app.stop();
+        endHike();
+        let loadTrails = () => {};
+        const trailsLoaded = new Promise<void>((resolve) => {
+            loadTrails = resolve;
+        });
+        const persistence = startHikePersistence(
+            "user-a",
+            trailsLoaded,
+            async () => storage,
+        );
+        started.push(persistence);
+        await settle();
+        expect(getHikeSession().trail).toBeNull();
+
+        loadTrails();
+        await persistence.ready;
+        expect(getHikeSession().trail).toEqual(TRAIL);
+    });
+
     it("goes on with the hike when the same account signs in again", async () => {
         const first = await start();
         selectHikeTrail(TRAIL);
@@ -278,7 +415,11 @@ describe("hike persistence", () => {
         ["a database that fails", () => Promise.reject(new Error("locked"))],
     ])("works in memory with %s", async (_name, getStorage) => {
         const log = jest.spyOn(console, "log").mockImplementation(() => {});
-        const persistence = startHikePersistence("user-a", getStorage);
+        const persistence = startHikePersistence(
+            "user-a",
+            Promise.resolve(),
+            getStorage,
+        );
         started.push(persistence);
         await persistence.ready;
         selectHikeTrail(TRAIL);
