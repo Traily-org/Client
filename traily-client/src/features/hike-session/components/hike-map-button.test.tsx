@@ -54,8 +54,12 @@ describe("HikeMapButton", () => {
         const { onPress } = renderButton();
 
         fireEvent(button(), "longPress");
-        expect(screen.getByText(LABEL, { includeHiddenElements: true })).toBeTruthy();
-        expect(screen.getByText(HINT, { includeHiddenElements: true })).toBeTruthy();
+        expect(
+            screen.getByText(LABEL, { includeHiddenElements: true }),
+        ).toBeTruthy();
+        expect(
+            screen.getByText(HINT, { includeHiddenElements: true }),
+        ).toBeTruthy();
         expect(onPress).not.toHaveBeenCalled();
 
         act(() => jest.advanceTimersByTime(2500));

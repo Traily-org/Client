@@ -7,19 +7,18 @@ import {
     selectHikeTrail,
     startHike,
 } from "../services/hike-session";
-import {
-    type OfflineMapState,
-    setOfflineMapState,
-} from "@/features/map/services/offline-map-state";
-import {
-    closeOfflineOffer,
-    getOfflineOffer,
-} from "@/features/map/services/offline-offer";
+import { type OfflineMapState, openOfflineOffer } from "@/features/map";
 
 import type { LngLat } from "../types";
 import { HikeStatusCard } from "./hike-status-card";
 
 const mockPush = jest.fn();
+let mockOfflineMapState: OfflineMapState = { status: "idle" };
+jest.mock("@/features/map", () => ({
+    ...jest.requireActual("@/features/map"),
+    useOfflineMapState: () => mockOfflineMapState,
+    openOfflineOffer: jest.fn(),
+}));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const TRAIL = {
@@ -42,8 +41,8 @@ function startAndRender() {
 
 describe("HikeStatusCard", () => {
     beforeEach(() => {
-        setOfflineMapState({ status: "idle" });
-        closeOfflineOffer();
+        mockOfflineMapState = { status: "idle" };
+        jest.mocked(openOfflineOffer).mockClear();
         endHike();
         mockPush.mockClear();
         jest.useFakeTimers({ now: 0 });
@@ -159,7 +158,10 @@ describe("HikeStatusCard", () => {
 
     it.each<[OfflineMapState, string]>([
         [{ status: "absent" }, "Carte pas encore disponible hors ligne"],
-        [{ status: "downloading", percentage: 42.7 }, "Carte hors ligne : 42 %"],
+        [
+            { status: "downloading", percentage: 42.7 },
+            "Carte hors ligne : 42 %",
+        ],
         [
             { status: "waiting", network: "wifi" },
             "Carte hors ligne : en attente du Wi-Fi",
@@ -171,7 +173,7 @@ describe("HikeStatusCard", () => {
         [{ status: "ready" }, "Carte disponible hors ligne"],
         [{ status: "failed" }, "Carte hors ligne indisponible"],
     ])("tells where the trail's offline map is at: %j", (state, text) => {
-        setOfflineMapState(state);
+        mockOfflineMapState = state;
         startAndRender();
 
         expect(
@@ -184,13 +186,13 @@ describe("HikeStatusCard", () => {
     });
 
     it("offers to download the offline map when it isn't there", () => {
-        setOfflineMapState({ status: "absent" });
+        mockOfflineMapState = { status: "absent" };
         startAndRender();
         press(/Afficher les détails$/);
 
         press("Télécharger la carte hors ligne");
 
-        expect(getOfflineOffer()).toEqual({
+        expect(openOfflineOffer).toHaveBeenCalledWith({
             id: TRAIL.id,
             name: TRAIL.name,
         });

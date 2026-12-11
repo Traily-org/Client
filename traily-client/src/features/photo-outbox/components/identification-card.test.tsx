@@ -78,9 +78,7 @@ describe("IdentificationCard", () => {
 
         expect(screen.getByText("Non reconnue")).toBeTruthy();
         expect(screen.getByText("Veratrum album")).toBeTruthy();
-        expect(
-            screen.getByText("Piste : Vérâtre blanc (41 %)"),
-        ).toBeTruthy();
+        expect(screen.getByText("Piste : Vérâtre blanc (41 %)")).toBeTruthy();
         expect(screen.queryByText(/Autres pistes/)).toBeNull();
     });
 

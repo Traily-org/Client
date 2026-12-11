@@ -84,9 +84,9 @@ jest.mock("./send-pending", () => ({
 }));
 let mockPhotoCount = 0;
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const folders: Map<string, Map<string, number>> = require("expo-file-system")
-    .mockFolders;
+const { mockFolders: folders } = jest.requireMock<{
+    mockFolders: Map<string, Map<string, number>>;
+}>("expo-file-system");
 
 const { pickFileAsync, uploadAs } = File as unknown as {
     pickFileAsync: jest.Mock;
@@ -200,9 +200,9 @@ describe("photo outbox", () => {
             ],
         });
         expect(listPendingPhotos()).toEqual([]);
-        expect(folders.get("caches/photo-outbox-sent")!.get("photo-1.jpg")).toBe(
-            1234,
-        );
+        expect(
+            folders.get("caches/photo-outbox-sent")!.get("photo-1.jpg"),
+        ).toBe(1234);
     });
 
     it("keeps a photo that failed to send", async () => {

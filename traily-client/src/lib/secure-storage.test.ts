@@ -101,7 +101,10 @@ describe.each([
         ["unreadable", "{not json"],
         ["not an object", '"ada"'],
         ["without an email", JSON.stringify({ id: "u1" })],
-        ["with a wrong id", JSON.stringify({ id: 1, email: "ada@example.com" })],
+        [
+            "with a wrong id",
+            JSON.stringify({ id: 1, email: "ada@example.com" }),
+        ],
     ])("treats a kept user %s as no user", async (_case, text) => {
         backing.set("traily.user", text);
 
