@@ -2,7 +2,12 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import { syncEngine } from "@/lib/sync";
 
-import { listPendingPhotos, type OutboxPhoto } from "../services/photo-outbox";
+import {
+    listPendingPhotos,
+    type OutboxPhoto,
+    pickTestPhotos,
+} from "../services/photo-outbox";
+import { enqueuePhotos } from "../services/photo-sync";
 import { addSentPhoto } from "../services/sent-photos";
 import { usePhotoOutbox } from "./use-photo-outbox";
 
@@ -12,11 +17,63 @@ jest.mock("../services/photo-outbox", () => ({
 }));
 jest.mock("../services/photo-sync", () => ({
     enqueuePendingPhotos: async () => {},
-    enqueuePhotos: async () => {},
+    enqueuePhotos: jest.fn(async () => {}),
 }));
 jest.mock("@/lib/sync", () => ({
     syncEngine: { retryNow: jest.fn(), getStatus: jest.fn() },
 }));
+
+function pending(count: number) {
+    jest.mocked(listPendingPhotos).mockReturnValue(
+        Array.from({ length: count }, (_, i) => ({
+            name: `${i}.jpg`,
+        })) as OutboxPhoto[],
+    );
+}
+
+describe("usePhotoOutbox", () => {
+    beforeEach(() => {
+        jest.mocked(pickTestPhotos).mockReset();
+        jest.mocked(enqueuePhotos).mockClear();
+        pending(0);
+    });
+
+    it("counts the photos waiting in the outbox", () => {
+        pending(3);
+
+        const { result } = renderHook(() => usePhotoOutbox());
+
+        expect(result.current.pendingCount).toBe(3);
+        expect(result.current.busy).toBe(false);
+        expect(result.current.lastReport).toBeNull();
+    });
+
+    it("queues the picked photos for sending", async () => {
+        jest.mocked(pickTestPhotos).mockResolvedValue(["a.jpg", "b.jpg"]);
+        const { result } = renderHook(() => usePhotoOutbox());
+
+        await act(() => result.current.addTestPhotos());
+
+        expect(enqueuePhotos).toHaveBeenCalledWith(["a.jpg", "b.jpg"]);
+        expect(result.current.lastReport).toBe("2 photo(s) ajoutée(s)");
+        expect(result.current.busy).toBe(false);
+    });
+
+    it("shows the error of an action that failed", async () => {
+        const { result } = renderHook(() => usePhotoOutbox());
+
+        jest.mocked(pickTestPhotos).mockRejectedValueOnce(
+            new Error("no permission"),
+        );
+        await act(() => result.current.addTestPhotos());
+        expect(result.current.lastReport).toBe("no permission");
+
+        jest.mocked(pickTestPhotos).mockRejectedValueOnce("boom");
+        await act(() => result.current.addTestPhotos());
+        expect(result.current.lastReport).toBe("Erreur");
+        expect(result.current.busy).toBe(false);
+    });
+});
 
 describe("report of the photos sent by hand", () => {
     /** Presses "Envoyer": `send` is what the queue does meanwhile. */

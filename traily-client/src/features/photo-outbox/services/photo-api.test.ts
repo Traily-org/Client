@@ -53,6 +53,35 @@ describe("sendPhoto", () => {
         expect(server.confirmedCount()).toBe(1);
     });
 
+    it("asks for the upload, then confirms with a long timeout", async () => {
+        await send();
+
+        expect(apiClient.request).toHaveBeenNthCalledWith(1, "/photos", {
+            method: "POST",
+            body: { content_type: "image/jpeg", size_bytes: 1_000 },
+        });
+        expect(apiClient.request).toHaveBeenNthCalledWith(
+            2,
+            "/photos/server-1/confirm",
+            { method: "POST", timeoutMs: 45_000 },
+        );
+    });
+
+    it("gives no identification when the AI is unavailable", async () => {
+        jest.mocked(apiClient.request)
+            .mockResolvedValueOnce({
+                photo: { id: "p1" },
+                upload: {
+                    method: "PUT",
+                    url: "https://s.test/p1",
+                    headers: {},
+                },
+            })
+            .mockResolvedValueOnce({ identification: null });
+
+        await expect(send(async () => 204)).resolves.toBeNull();
+    });
+
     it.each<PhotoStep>(["request", "put", "confirm"])(
         "does not duplicate a photo when the answer of the %s is lost",
         async (step) => {
