@@ -1,7 +1,13 @@
 import { Stack } from "expo-router";
+import { useLayoutEffect } from "react";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
-import { SHEET_TOP_RADIUS } from "@/features/trails";
+import { AUTH_REQUIRED } from "@/constants/config";
+import { startHikePersistence } from "@/features/hike-session";
+import { usePhotoSync } from "@/features/photo-outbox";
+import { savedTrails, SHEET_TOP_RADIUS } from "@/features/trails";
+import { useSyncTriggers } from "@/lib/sync";
+import { useSessionStore } from "@/store/session";
 
 /** Screens opened from the settings: a modal with a "Fermer" button. */
 function settingsModal(title: string) {
@@ -12,8 +18,28 @@ function settingsModal(title: string) {
     };
 }
 
+/** Brings back what the phone kept of the account, then keeps it up to date. */
+function useOfflineData(userId: string | null) {
+    // Before the screen is drawn: it must not show the last account's hike.
+    useLayoutEffect(() => {
+        // Signing out: these screens are about to go.
+        if (userId === null && AUTH_REQUIRED) return;
+        const hike = startHikePersistence(
+            userId ?? "anonymous",
+            savedTrails.load(),
+        );
+        return () => void hike.stop();
+    }, [userId]);
+}
+
 // Presentation of each screen, as decided in TRA-119 / TRA-123.
 export default function AppLayout() {
+    const userId = useSessionStore((s) => s.user?.id ?? null);
+    useOfflineData(userId);
+    // Before the triggers: the queue must know how to send the photos.
+    usePhotoSync(userId);
+    useSyncTriggers(userId);
+
     return (
         <Stack screenOptions={{ headerShown: true }}>
             <Stack.Screen name="index" options={{ headerShown: false }} />

@@ -1,17 +1,26 @@
 import { Directory, File, Paths, UploadType } from "expo-file-system";
 
-import { type SentPhoto, sendPhoto } from "./photo-api";
-import {
-    contentTypeOf,
-    createPhotoId,
-    type SendReport,
-    sendPending,
-} from "./send-pending";
+import { ApiError } from "@/lib/api/client";
+import { PermanentSyncError } from "@/lib/sync";
+
+import type { PhotoUpload, UploadControl } from "./photo-api";
+import { createPhotoId } from "./photo-file";
+
+/** A photo waiting to be sent, whose file the platform knows how to handle. */
+export interface OutboxPhoto {
+    /** File name, `<uuid>.<ext>`. */
+    name: string;
+    sizeBytes: number;
+    /** Sends the file straight to the storage (see `PutPhoto`). */
+    upload(request: PhotoUpload, control: UploadControl): Promise<number>;
+    /** Takes the sent photo out of the outbox, returns the uri to show it. */
+    markSent(): string;
+}
 
 /**
  * Photos waiting to be sent to the backend. Kept in the document directory so
- * the system never clears them, even across restarts.
- * TODO(TRA-130): merge into the offline sync engine when it exists.
+ * the system never clears them, even across restarts. The sync queue sends
+ * them (photo-sync).
  */
 const OUTBOX = new Directory(Paths.document, "photo-outbox");
 
@@ -32,53 +41,90 @@ function sent(): Directory {
     return SENT;
 }
 
-export function listPendingPhotos(): File[] {
-    return outbox()
-        .list()
-        .filter((entry): entry is File => entry instanceof File);
+function isReadable(file: File): boolean {
+    try {
+        const handle = file.open();
+        try {
+            handle.readBytes(1);
+        } finally {
+            handle.close();
+        }
+        return true;
+    } catch {
+        return false;
+    }
 }
 
-/** Copies a photo into the outbox under a fresh photo id. */
-export function addPhoto(source: File): void {
+/** Codes of the native module for a request that failed or was cancelled. */
+const REQUEST_FAILED: readonly unknown[] = [
+    "ERR_UNABLE_TO_UPLOAD",
+    "ERR_UPLOAD_CANCELLED",
+];
+
+/**
+ * What a failed upload means for the queue. The native module gives the same
+ * code for a network cut and for a file it can't read: the file tells.
+ */
+function toUploadError(error: unknown, file: File): unknown {
+    if (!isReadable(file)) {
+        return new PermanentSyncError(`can't read the photo: ${String(error)}`);
+    }
+    const code = error instanceof Error && "code" in error ? error.code : null;
+    return REQUEST_FAILED.includes(code)
+        ? new ApiError(0, "network_error", String(error))
+        : error;
+}
+
+function toOutboxPhoto(file: File): OutboxPhoto {
+    return {
+        name: file.name,
+        sizeBytes: file.size,
+        async upload(request, { signal, onProgress }) {
+            try {
+                const put = await file.upload(request.url, {
+                    httpMethod: request.method as "PUT",
+                    headers: request.headers,
+                    uploadType: UploadType.BINARY_CONTENT,
+                    signal,
+                    onProgress,
+                });
+                return put.status;
+            } catch (error) {
+                throw toUploadError(error, file);
+            }
+        },
+        markSent() {
+            const target = new File(sent(), file.name);
+            file.moveSync(target, { overwrite: true });
+            return target.uri;
+        },
+    };
+}
+
+export function listPendingPhotos(): OutboxPhoto[] {
+    return outbox()
+        .list()
+        .filter((entry): entry is File => entry instanceof File)
+        .map(toOutboxPhoto);
+}
+
+/** Copies a photo into the outbox, returns its new name. */
+export function addPhoto(source: File): string {
     const extension = source.extension || ".jpg";
-    source.copySync(new File(outbox(), `${createPhotoId()}${extension}`));
+    const name = `${createPhotoId()}${extension}`;
+    source.copySync(new File(outbox(), name));
+    return name;
 }
 
 /**
  * Dev only, until the camera exists (TRA-60): pick photos on the device and
- * queue them. Returns how many were added.
+ * put them in the outbox. Returns their names.
  */
-export async function pickTestPhotos(): Promise<number> {
+export async function pickTestPhotos(): Promise<string[]> {
     const picked = await File.pickFileAsync({
         multipleFiles: true,
         mimeTypes: ["image/*"],
     });
-    if (picked.canceled) return 0;
-    picked.result.forEach(addPhoto);
-    return picked.result.length;
-}
-
-/** Sends every pending photo; the report holds what the AI found. */
-export function sendPendingPhotos(): Promise<SendReport<SentPhoto>> {
-    const photos = listPendingPhotos().map((file) => ({
-        name: file.name,
-        file,
-        remove: () =>
-            file.moveSync(new File(sent(), file.name), { overwrite: true }),
-    }));
-    return sendPending(photos, async (photo) => {
-        const identification = await sendPhoto(
-            contentTypeOf(photo.name),
-            photo.file.size,
-            async (upload) => {
-                const put = await photo.file.upload(upload.url, {
-                    httpMethod: upload.method as "PUT",
-                    headers: upload.headers,
-                    uploadType: UploadType.BINARY_CONTENT,
-                });
-                return put.status;
-            },
-        );
-        return { photoUri: new File(sent(), photo.name).uri, identification };
-    });
+    if (picked.canceled) return [];
+    return picked.result.map(addPhoto);
 }

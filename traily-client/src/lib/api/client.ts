@@ -10,10 +10,17 @@ export class ApiError extends Error {
         readonly status: number,
         readonly code: string,
         message: string,
+        /** How long the server asks to wait before trying again, if it does. */
+        readonly retryAfterMs: number | null = null,
     ) {
         super(message);
         this.name = "ApiError";
     }
+}
+
+/** Reads `Retry-After` in seconds, the only form the API sends. */
+export function parseRetryAfter(value: string | null): number | null {
+    return value !== null && /^\d+$/.test(value) ? Number(value) * 1000 : null;
 }
 
 export interface RequestOptions {
@@ -75,13 +82,13 @@ async function readJson(response: Response): Promise<unknown> {
     }
 }
 
-function toApiError(status: number, body: unknown): ApiError {
-    const error = isRecord(body) ? body.error : undefined;
+function toApiError({ status, json, retryAfterMs }: ApiResponse): ApiError {
+    const error = isRecord(json) ? json.error : undefined;
     if (isRecord(error) && typeof error.message === "string") {
         const code = typeof error.code === "string" ? error.code : "http_error";
-        return new ApiError(status, code, error.message);
+        return new ApiError(status, code, error.message, retryAfterMs);
     }
-    return new ApiError(status, "http_error", `HTTP ${status}`);
+    return new ApiError(status, "http_error", `HTTP ${status}`, retryAfterMs);
 }
 
 /** Status and decoded body, both read before the timeout. */
@@ -89,6 +96,7 @@ interface ApiResponse {
     status: number;
     ok: boolean;
     json: unknown;
+    retryAfterMs: number | null;
 }
 
 /**
@@ -142,7 +150,14 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
                 aborted,
             ]);
             const json = await Promise.race([readJson(response), aborted]);
-            return { status: response.status, ok: response.ok, json };
+            return {
+                status: response.status,
+                ok: response.ok,
+                json,
+                retryAfterMs: parseRetryAfter(
+                    response.headers.get("Retry-After"),
+                ),
+            };
         } catch (err) {
             if (controller.signal.aborted) {
                 throw new ApiError(0, "timeout", "La requête a expiré");
@@ -177,7 +192,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         if (!response.ok) {
             return {
                 kind: "unavailable",
-                error: toApiError(response.status, response.json),
+                error: toApiError(response),
             };
         }
         const next = readTokens(
@@ -259,7 +274,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
             if (response.status === 401) await endSession(generation);
         }
 
-        if (!response.ok) throw toApiError(response.status, response.json);
+        if (!response.ok) throw toApiError(response);
         return (isRecord(response.json) ? response.json.data : undefined) as T;
     }
 

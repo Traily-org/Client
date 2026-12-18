@@ -6,6 +6,7 @@ export { HikeStatusCard } from "./components/hike-status-card";
 export { useHikeMap } from "./hooks/use-hike-map";
 export { useHikeSession } from "./hooks/use-hike-session";
 export { useSimulationScenario } from "./hooks/use-simulation-scenario";
+export { startHikePersistence } from "./services/hike-persistence";
 export { selectHikeTrail } from "./services/hike-session";
 export {
     SIMULATION_SCENARIO_OPTIONS,

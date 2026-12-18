@@ -16,6 +16,8 @@ export interface LocationFix {
 export interface HikeTracking {
     /** The walker's own track: every fix kept, start first. */
     track: LngLat[];
+    /** When each point of the track was taken (fix time, ms). */
+    trackTimes: number[];
     /** Last fix kept, to tell a glitch from the next one. */
     lastFix: LocationFix | null;
     /** Length of the track, detours included, in meters. */

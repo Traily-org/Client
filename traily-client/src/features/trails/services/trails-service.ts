@@ -9,6 +9,7 @@ import type {
     TrailRoute,
 } from "../types";
 import { pointAlongRoute, routeFromSketch } from "./route-geometry";
+import { savedTrails } from "./saved-trails";
 
 // TODO(api): mock data until the trails endpoints exist (search: TRA-82). Real
 // places around Annecy, where the map opens; the figures, routes and
@@ -432,7 +433,7 @@ export function getTrailDetails(id: string): TrailDetails | undefined {
     const cached = detailsCache.get(id);
     if (cached) return cached;
     const trail = TRAILS.find((candidate) => candidate.id === id);
-    if (!trail) return undefined;
+    if (!trail) return savedTrails.get(id);
     const { start, pointsOfInterest, ...rest } = trail;
     const route = routeFromSketch(trail.sketch, start, trail.distanceKm);
     const details: TrailDetails = {

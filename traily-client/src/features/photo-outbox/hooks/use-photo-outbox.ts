@@ -1,20 +1,31 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 
-import type { SentPhoto } from "../services/photo-api";
-import {
-    listPendingPhotos,
-    pickTestPhotos,
-    sendPendingPhotos,
-} from "../services/photo-outbox";
+import { syncEngine } from "@/lib/sync";
+
+import { listPendingPhotos, pickTestPhotos } from "../services/photo-outbox";
+import { enqueuePendingPhotos, enqueuePhotos } from "../services/photo-sync";
+import { getSentPhotos, subscribeSentPhotos } from "../services/sent-photos";
+
+function countPendingPhotos() {
+    return listPendingPhotos().length;
+}
 
 /** Pending photo count, plus the dev actions that fill and empty the outbox. */
 export function usePhotoOutbox() {
-    const [pendingCount, setPendingCount] = useState(
-        () => listPendingPhotos().length,
+    // Changes when a photo is sent, or after one of the actions below, which
+    // redraw the component.
+    const pendingCount = useSyncExternalStore(
+        subscribeSentPhotos,
+        countPendingPhotos,
+        countPendingPhotos,
+    );
+    const sentPhotos = useSyncExternalStore(
+        subscribeSentPhotos,
+        getSentPhotos,
+        getSentPhotos,
     );
     const [busy, setBusy] = useState(false);
     const [lastReport, setLastReport] = useState<string | null>(null);
-    const [sentPhotos, setSentPhotos] = useState<SentPhoto[]>([]);
 
     async function run(action: () => Promise<string | null>) {
         setBusy(true);
@@ -23,7 +34,6 @@ export function usePhotoOutbox() {
         } catch (error) {
             setLastReport(error instanceof Error ? error.message : "Erreur");
         } finally {
-            setPendingCount(listPendingPhotos().length);
             setBusy(false);
         }
     }
@@ -34,13 +44,21 @@ export function usePhotoOutbox() {
         lastReport,
         sentPhotos,
         addTestPhotos: () =>
-            run(async () => `${await pickTestPhotos()} photo(s) ajoutée(s)`),
+            run(async () => {
+                const added = await pickTestPhotos();
+                await enqueuePhotos(added);
+                return `${added.length} photo(s) ajoutée(s)`;
+            }),
         sendPhotos: () =>
             run(async () => {
-                const { failed, results } = await sendPendingPhotos();
-                setSentPhotos(results);
-                if (failed > 0) return `${failed} en échec, gardée(s)`;
-                return results.length > 0 ? null : "Rien à envoyer";
+                const sentBefore = getSentPhotos();
+                await enqueuePendingPhotos();
+                await syncEngine.retryNow();
+                // Not the outbox: it also holds the other accounts' photos.
+                const { pending, failed } = syncEngine.getStatus();
+                const left = pending + failed;
+                if (left > 0) return `${left} en échec, gardée(s)`;
+                return getSentPhotos() === sentBefore ? "Rien à envoyer" : null;
             }),
     };
 }

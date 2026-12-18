@@ -28,3 +28,9 @@ process.env.EXPO_PUBLIC_MAPBOX_TOKEN ??= "pk.test";
 // The phone's own power saver, off: jest-expo's automatic mock can't
 // subscribe to it.
 jest.mock("expo-battery", () => ({ useLowPowerMode: () => false }));
+
+// No SQLite in the tests: the app falls back to memory. The SQL itself is
+// tested on node:sqlite (src/lib/db/testing).
+jest.mock("expo-sqlite", () => ({
+    openDatabaseAsync: () => Promise.reject(new Error("no SQLite in tests")),
+}));

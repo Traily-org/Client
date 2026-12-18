@@ -1,12 +1,12 @@
 import { File } from "expo-file-system";
 
-import { type PhotoUpload, sendPhoto } from "./photo-api";
-import {
-    addPhoto,
-    listPendingPhotos,
-    pickTestPhotos,
-    sendPendingPhotos,
-} from "./photo-outbox";
+import { ApiError } from "@/lib/api/client";
+import { PermanentSyncError } from "@/lib/sync";
+
+import { addPhoto, listPendingPhotos, pickTestPhotos } from "./photo-outbox";
+
+const mockUpload = jest.fn();
+const mockOpen = jest.fn();
 
 // The phone's files, in memory: folder path → file name → size.
 jest.mock("expo-file-system", () => {
@@ -41,7 +41,6 @@ jest.mock("expo-file-system", () => {
         folder: string;
         name: string;
         static pickFileAsync = jest.fn();
-        static uploadAs = jest.fn();
         constructor(folder: MockDirectory | string, name: string) {
             this.folder = typeof folder === "string" ? folder : folder.uri;
             this.name = name;
@@ -59,12 +58,15 @@ jest.mock("expo-file-system", () => {
         copySync(to: MockFile) {
             folders.get(to.folder)!.set(to.name, this.size);
         }
-        upload(url: string, options: unknown) {
-            return MockFile.uploadAs(this.uri, url, options);
-        }
         moveSync(to: MockFile) {
             this.copySync(to);
             folders.get(this.folder)!.delete(this.name);
+        }
+        upload(...args: unknown[]) {
+            return mockUpload(...args);
+        }
+        open() {
+            return mockOpen();
         }
     }
 
@@ -76,9 +78,8 @@ jest.mock("expo-file-system", () => {
         mockFolders: folders,
     };
 });
-jest.mock("./photo-api", () => ({ sendPhoto: jest.fn() }));
-jest.mock("./send-pending", () => ({
-    ...jest.requireActual("./send-pending"),
+jest.mock("./photo-file", () => ({
+    ...jest.requireActual("./photo-file"),
     // Predictable names in the outbox.
     createPhotoId: jest.fn(() => `photo-${++mockPhotoCount}`),
 }));
@@ -88,10 +89,7 @@ const { mockFolders: folders } = jest.requireMock<{
     mockFolders: Map<string, Map<string, number>>;
 }>("expo-file-system");
 
-const { pickFileAsync, uploadAs } = File as unknown as {
-    pickFileAsync: jest.Mock;
-    uploadAs: jest.Mock;
-};
+const { pickFileAsync } = File as unknown as { pickFileAsync: jest.Mock };
 
 /** A photo of `size` bytes in the picker's folder. */
 function pickedPhoto(name: string, size: number): File {
@@ -100,43 +98,41 @@ function pickedPhoto(name: string, size: number): File {
     return new File("picker" as never, name);
 }
 
-function names(files: File[]): string[] {
-    return files.map((file) => file.name);
+function names(): string[] {
+    return listPendingPhotos().map((photo) => photo.name);
 }
 
-describe("photo outbox", () => {
-    beforeEach(() => {
-        folders.clear();
-        mockPhotoCount = 0;
-        jest.clearAllMocks();
-    });
+beforeEach(() => {
+    folders.clear();
+    mockPhotoCount = 0;
+    pickFileAsync.mockReset();
+});
 
+describe("photo outbox", () => {
     it("starts empty", () => {
         expect(listPendingPhotos()).toEqual([]);
     });
 
     it("keeps a copy of each photo added, under a new name", () => {
-        const photo = pickedPhoto("IMG_1.png", 10);
-
-        addPhoto(photo);
+        expect(addPhoto(pickedPhoto("IMG_1.png", 10))).toBe("photo-1.png");
         addPhoto(pickedPhoto("no-extension", 20));
 
-        expect(names(listPendingPhotos())).toEqual([
-            "photo-1.png",
-            "photo-2.jpg",
-        ]);
+        expect(names()).toEqual(["photo-1.png", "photo-2.jpg"]);
+        expect(listPendingPhotos()[0].sizeBytes).toBe(10);
         // The picked photo stays where it was.
         expect(folders.get("picker")!.has("IMG_1.png")).toBe(true);
     });
 
-    it("queues the photos picked on the device", async () => {
+    it("adds the photos picked on the device", async () => {
         pickFileAsync.mockResolvedValue({
             canceled: false,
             result: [pickedPhoto("a.jpg", 1), pickedPhoto("b.jpg", 2)],
         });
 
-        await expect(pickTestPhotos()).resolves.toBe(2);
-
+        await expect(pickTestPhotos()).resolves.toEqual([
+            "photo-1.jpg",
+            "photo-2.jpg",
+        ]);
         expect(pickFileAsync).toHaveBeenCalledWith({
             multipleFiles: true,
             mimeTypes: ["image/*"],
@@ -144,74 +140,92 @@ describe("photo outbox", () => {
         expect(listPendingPhotos()).toHaveLength(2);
     });
 
-    it("queues nothing when the picker is closed", async () => {
+    it("adds nothing when the picker is closed", async () => {
         pickFileAsync.mockResolvedValue({ canceled: true, result: null });
 
-        await expect(pickTestPhotos()).resolves.toBe(0);
+        await expect(pickTestPhotos()).resolves.toEqual([]);
         expect(listPendingPhotos()).toEqual([]);
     });
 
-    it("uploads each photo, then moves it out of the outbox to show it", async () => {
+    it("moves a sent photo out of the outbox, to show it", () => {
         addPhoto(pickedPhoto("a.jpg", 1234));
-        const upload: PhotoUpload = {
-            method: "PUT",
-            url: "https://storage.example.com/p1",
-            headers: { "Content-Type": "image/jpeg" },
-        };
-        const identification = {
-            species: "Gentiana lutea",
-            common_name: null,
-            confidence: 0.9,
-            abstained: false,
-            abstain_reason: null,
-            alternatives: [],
-        };
-        uploadAs.mockResolvedValue({ status: 201 });
-        let status: number | undefined;
-        (sendPhoto as jest.Mock).mockImplementation(
-            async (contentType, size, put) => {
-                expect(contentType).toBe("image/jpeg");
-                expect(size).toBe(1234);
-                status = await put(upload);
-                return identification;
-            },
-        );
 
-        const report = await sendPendingPhotos();
+        const uri = listPendingPhotos()[0].markSent();
 
-        expect(status).toBe(201);
-        expect(uploadAs).toHaveBeenCalledWith(
-            "documents/photo-outbox/photo-1.jpg",
-            upload.url,
-            {
-                httpMethod: "PUT",
-                headers: upload.headers,
-                uploadType: 0,
-            },
-        );
-        expect(report).toEqual({
-            sent: 1,
-            failed: 0,
-            results: [
-                {
-                    photoUri: "caches/photo-outbox-sent/photo-1.jpg",
-                    identification,
-                },
-            ],
-        });
+        expect(uri).toBe("caches/photo-outbox-sent/photo-1.jpg");
         expect(listPendingPhotos()).toEqual([]);
         expect(
             folders.get("caches/photo-outbox-sent")!.get("photo-1.jpg"),
         ).toBe(1234);
     });
+});
 
-    it("keeps a photo that failed to send", async () => {
-        addPhoto(pickedPhoto("a.jpg", 1));
-        (sendPhoto as jest.Mock).mockRejectedValue(new Error("offline"));
+/** An error as the native module throws it. */
+function nativeError(code: string) {
+    return Object.assign(new Error("native"), { code });
+}
 
-        const report = await sendPendingPhotos();
+describe("upload of an outbox photo", () => {
+    const close = jest.fn();
+    const request = {
+        method: "PUT",
+        url: "https://storage.test/a",
+        headers: { "Content-Type": "image/jpeg" },
+    };
+    const control = {
+        signal: new AbortController().signal,
+        onProgress: () => {},
+    };
 
-        expect(report).toMatchObject({ sent: 0, failed: 1, results: [] });
-        expect(names(listPendingPhotos())).toEqual(["photo-1.jpg"]);
+    function upload(): Promise<unknown> {
+        const [photo] = listPendingPhotos();
+        return photo.upload(request, control);
+    }
+
+    beforeEach(() => {
+        addPhoto(pickedPhoto("a.jpg", 1_000));
+        close.mockReset();
+        mockUpload.mockReset();
+        mockOpen.mockReset();
+        mockOpen.mockReturnValue({ readBytes: () => new Uint8Array(1), close });
+    });
+
+    it("sends the file with the presigned request", async () => {
+        mockUpload.mockResolvedValue({ status: 200 });
+
+        await expect(upload()).resolves.toBe(200);
+        expect(mockUpload).toHaveBeenCalledWith(request.url, {
+            httpMethod: "PUT",
+            headers: request.headers,
+            uploadType: 0,
+            signal: control.signal,
+            onProgress: control.onProgress,
+        });
+    });
+
+    it("takes a failed request for a network cut", async () => {
+        mockUpload.mockRejectedValue(nativeError("ERR_UNABLE_TO_UPLOAD"));
+        const failure = await upload().catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(ApiError);
+        expect(failure).toMatchObject({ status: 0, code: "network_error" });
+        expect(close).toHaveBeenCalled();
+    });
+
+    it("fails for good when the file can't be read", async () => {
+        // The native module gives the same code as for a cut.
+        mockUpload.mockRejectedValue(nativeError("ERR_UNABLE_TO_UPLOAD"));
+        mockOpen.mockImplementation(() => {
+            throw new Error("no such file");
+        });
+
+        await expect(upload()).rejects.toBeInstanceOf(PermanentSyncError);
+    });
+
+    it("leaves any other error as it is", async () => {
+        const error = nativeError("ERR_INVALID_URL");
+        mockUpload.mockRejectedValue(error);
+
+        await expect(upload()).rejects.toBe(error);
     });
 });
