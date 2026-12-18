@@ -7,10 +7,18 @@ import {
     selectHikeTrail,
     startHike,
 } from "../services/hike-session";
+import { type OfflineMapState, openOfflineOffer } from "@/features/map";
+
 import type { LngLat } from "../types";
 import { HikeStatusCard } from "./hike-status-card";
 
 const mockPush = jest.fn();
+let mockOfflineMapState: OfflineMapState = { status: "idle" };
+jest.mock("@/features/map", () => ({
+    ...jest.requireActual("@/features/map"),
+    useOfflineMapState: () => mockOfflineMapState,
+    openOfflineOffer: jest.fn(),
+}));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
 const TRAIL = {
@@ -33,6 +41,8 @@ function startAndRender() {
 
 describe("HikeStatusCard", () => {
     beforeEach(() => {
+        mockOfflineMapState = { status: "idle" };
+        jest.mocked(openOfflineOffer).mockClear();
         endHike();
         mockPush.mockClear();
         jest.useFakeTimers({ now: 0 });
@@ -125,5 +135,66 @@ describe("HikeStatusCard", () => {
                 name: /hors tracé à \d+ m\. Afficher/,
             }),
         ).toBeTruthy();
+    });
+
+    it("folds the details back on a tap beside the card", () => {
+        startAndRender();
+        press(/Afficher les détails$/);
+        press("Terminer la randonnée");
+
+        // The layer behind the open card: not a button for screen readers.
+        const behind = screen.UNSAFE_root.findAll(
+            (node) =>
+                node.props.accessible === false &&
+                typeof node.props.onPress === "function",
+        )[0];
+        fireEvent.press(behind);
+
+        expect(
+            screen.getByRole("button", { name: /Afficher les détails$/ }),
+        ).toBeTruthy();
+        expect(screen.queryByText("Terminer la randonnée ?")).toBeNull();
+    });
+
+    it.each<[OfflineMapState, string]>([
+        [{ status: "absent" }, "Carte pas encore disponible hors ligne"],
+        [
+            { status: "downloading", percentage: 42.7 },
+            "Carte hors ligne : 42 %",
+        ],
+        [
+            { status: "waiting", network: "wifi" },
+            "Carte hors ligne : en attente du Wi-Fi",
+        ],
+        [
+            { status: "waiting", network: "any" },
+            "Carte hors ligne : en attente du réseau",
+        ],
+        [{ status: "ready" }, "Carte disponible hors ligne"],
+        [{ status: "failed" }, "Carte hors ligne indisponible"],
+    ])("tells where the trail's offline map is at: %j", (state, text) => {
+        mockOfflineMapState = state;
+        startAndRender();
+
+        expect(
+            screen.getByRole("button", {
+                name: new RegExp(`, ${text}\\. Afficher les détails$`),
+            }),
+        ).toBeTruthy();
+        press(/Afficher les détails$/);
+        expect(screen.getByText(text)).toBeTruthy();
+    });
+
+    it("offers to download the offline map when it isn't there", () => {
+        mockOfflineMapState = { status: "absent" };
+        startAndRender();
+        press(/Afficher les détails$/);
+
+        press("Télécharger la carte hors ligne");
+
+        expect(openOfflineOffer).toHaveBeenCalledWith({
+            id: TRAIL.id,
+            name: TRAIL.name,
+        });
     });
 });
