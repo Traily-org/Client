@@ -479,7 +479,11 @@ export function TrailyMap({
     }
 
     return (
-        <View style={styles.container} {...railDrag.panHandlers}>
+        <View
+            testID={mapReady ? "map-ready" : "map-loading"}
+            style={styles.container}
+            {...railDrag.panHandlers}
+        >
             {/* No compass or scale bar: the app draws its own map chrome
                 (MapControls). Mapbox's logo and attribution must stay
                 visible, above the corner buttons. */}

@@ -51,6 +51,16 @@ describe("LoginScreen", () => {
         mockPush.mockClear();
     });
 
+    it("gives the e2e tests a handle on each field", () => {
+        render(<LoginScreen />);
+        expect(screen.getByTestId("login-email")).toBe(
+            screen.getByLabelText("E-mail"),
+        );
+        expect(screen.getByTestId("login-password")).toBe(
+            screen.getByLabelText("Mot de passe"),
+        );
+    });
+
     it("points out the invalid fields without signing in", async () => {
         render(<LoginScreen />);
         fill("E-mail", "camille");

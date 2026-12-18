@@ -30,6 +30,7 @@ export function LoginScreen() {
                 <FormError message={form.formError} />
                 <TextField
                     label="E-mail"
+                    testID="login-email"
                     value={form.values.email}
                     onChangeText={(v) => form.setField("email", v)}
                     error={form.errors.email}
@@ -40,6 +41,7 @@ export function LoginScreen() {
                 />
                 <TextField
                     label="Mot de passe"
+                    testID="login-password"
                     value={form.values.password}
                     onChangeText={(v) => form.setField("password", v)}
                     error={form.errors.password}
