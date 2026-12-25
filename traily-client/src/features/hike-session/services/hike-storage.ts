@@ -11,17 +11,32 @@ import type {
 import { getElapsedMs } from "./hike-metrics";
 import { NO_TRACKING } from "./hike-tracking";
 
+/**
+ * A running hike whose last position came in within this time is still being
+ * recorded, by the phone alone if the app was closed.
+ */
+export const STILL_RECORDED_MS = 2 * 60_000;
+
 /** The hike of each account, kept on the phone. */
 export interface HikeStorage {
     /**
      * The saved hike, null without one (or one that can't be read). A hike
-     * that was running comes back paused, at the time it was last saved:
-     * nothing was recorded since.
+     * that was running still is if the phone recorded it until now without
+     * the app. Otherwise it comes back paused, at the last position received
+     * or the last save: nothing was recorded since.
      */
     load(userId: string): Promise<HikeSession | null>;
     /**
+     * Keeps fixes received while the app is closed for the running hike, for
+     * `loadFixes`. False when no hike is running.
+     */
+    appendFixes(fixes: LocationFix[]): Promise<boolean>;
+    /** The fixes the saved hike doesn't count yet, oldest first. */
+    loadFixes(userId: string): Promise<LocationFix[]>;
+    /**
      * Saves the hike. Its track is only written from `fromPoint` on: the
-     * points before are already there.
+     * points before are already there. Drops the fixes kept aside that it
+     * counts by now, all of them unless it runs.
      */
     save(
         userId: string,
@@ -68,6 +83,14 @@ function isFix(value: unknown): value is LocationFix {
     );
 }
 
+/** Point indexes, growing, as `segmentStarts` keeps them. */
+function isIndexes(value: unknown): value is number[] {
+    return (
+        Array.isArray(value) &&
+        value.every((index) => Number.isInteger(index) && index >= 0)
+    );
+}
+
 /** The track, kept point by point in its own table. */
 type SavedTrack = Pick<HikeTracking, "track" | "trackTimes">;
 
@@ -76,6 +99,8 @@ function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
     const saved = isRecord(value) ? value : {};
     const number = (field: unknown) =>
         typeof field === "number" && Number.isFinite(field) ? field : 0;
+    const measure = (field: unknown) =>
+        typeof field === "number" && Number.isFinite(field) ? field : null;
     return {
         ...NO_TRACKING,
         ...saved,
@@ -94,6 +119,11 @@ function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
         streak: number(saved.streak),
         position: isLngLat(saved.position) ? saved.position : null,
         heading: number(saved.heading),
+        segmentStarts: isIndexes(saved.segmentStarts)
+            ? saved.segmentStarts
+            : [],
+        altitudeM: measure(saved.altitudeM),
+        speedMps: measure(saved.speedMps),
     };
 }
 
@@ -125,6 +155,12 @@ function parseSession(state: string, track: SavedTrack): HikeSession | null {
     };
 }
 
+/** The session as saved: its track is kept apart, point by point. */
+function serialize(session: HikeSession): string {
+    const { track: _track, trackTimes: _times, ...tracking } = session.tracking;
+    return JSON.stringify({ ...session, tracking });
+}
+
 export function createHikeStorage(db: SqlDatabase): HikeStorage {
     return {
         async load(userId) {
@@ -147,26 +183,97 @@ export function createHikeStorage(db: SqlDatabase): HikeStorage {
                 trackTimes: points.map((point) => point.recorded_at),
             });
             if (session?.status !== "running") return session;
-            return {
+            const [received] = await db.all<{ last: number | null }>(
+                "SELECT MAX(received_at) AS last FROM hike_fixes WHERE user_id = ?",
+                [userId],
+            );
+            const last = received?.last ?? 0;
+            if (Date.now() - last <= STILL_RECORDED_MS) return session;
+            const paused: HikeSession = {
                 ...session,
                 status: "paused",
-                elapsedBeforeMs: getElapsedMs(session, row.saved_at),
+                elapsedBeforeMs: getElapsedMs(
+                    session,
+                    Math.max(row.saved_at, last),
+                ),
                 runningSince: null,
             };
+            // Known as paused from now on: a GPS left on adds nothing to it.
+            await db.run("UPDATE hike SET state = ? WHERE user_id = ?", [
+                serialize(paused),
+                userId,
+            ]);
+            return paused;
+        },
+        async appendFixes(fixes) {
+            const [running] = await db.all<{ user_id: string }>(
+                `SELECT user_id FROM hike
+                WHERE json_extract(state, '$.status') = 'running'
+                ORDER BY saved_at DESC LIMIT 1`,
+            );
+            if (!running) return false;
+            await db.transaction(async (tx) => {
+                for (const fix of fixes) {
+                    const [lng, lat] = fix.lngLat;
+                    await tx.run(
+                        `INSERT INTO hike_fixes (
+                            user_id, lng, lat, accuracy, altitude, speed,
+                            recorded_at, received_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                        [
+                            running.user_id,
+                            lng,
+                            lat,
+                            fix.accuracyM,
+                            fix.altitudeM ?? null,
+                            fix.speedMps ?? null,
+                            fix.timestamp,
+                            Date.now(),
+                        ],
+                    );
+                }
+            });
+            return true;
+        },
+        async loadFixes(userId) {
+            const rows = await db.all<{
+                lng: number;
+                lat: number;
+                accuracy: number;
+                altitude: number | null;
+                speed: number | null;
+                recorded_at: number;
+            }>(
+                `SELECT lng, lat, accuracy, altitude, speed, recorded_at
+                FROM hike_fixes WHERE user_id = ? ORDER BY seq`,
+                [userId],
+            );
+            return rows.map((row) => ({
+                lngLat: [row.lng, row.lat],
+                accuracyM: row.accuracy,
+                timestamp: row.recorded_at,
+                altitudeM: row.altitude,
+                speedMps: row.speed,
+            }));
         },
         save: (userId, session, fromPoint) =>
             db.transaction(async (tx) => {
-                const { track, trackTimes, ...tracking } = session.tracking;
+                const { track, trackTimes, lastFix } = session.tracking;
                 await tx.run(
                     `INSERT INTO hike (user_id, state, saved_at)
                     VALUES (?, ?, ?)
                     ON CONFLICT (user_id) DO UPDATE SET
                         state = excluded.state, saved_at = excluded.saved_at`,
-                    [
-                        userId,
-                        JSON.stringify({ ...session, tracking }),
-                        Date.now(),
-                    ],
+                    [userId, serialize(session), Date.now()],
+                );
+                const counted =
+                    session.status === "running" && lastFix
+                        ? lastFix.timestamp
+                        : null;
+                await tx.run(
+                    `DELETE FROM hike_fixes
+                    WHERE user_id = ? AND recorded_at <= COALESCE(?, recorded_at)`,
+                    [userId, counted],
                 );
                 await tx.run(
                     "DELETE FROM hike_points WHERE user_id = ? AND seq >= ?",
@@ -186,6 +293,9 @@ export function createHikeStorage(db: SqlDatabase): HikeStorage {
             db.transaction(async (tx) => {
                 await tx.run("DELETE FROM hike WHERE user_id = ?", [userId]);
                 await tx.run("DELETE FROM hike_points WHERE user_id = ?", [
+                    userId,
+                ]);
+                await tx.run("DELETE FROM hike_fixes WHERE user_id = ?", [
                     userId,
                 ]);
             }),

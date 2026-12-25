@@ -23,6 +23,7 @@ describe("migrate", () => {
         );
         expect(tables.map((table) => table.name)).toEqual([
             "hike",
+            "hike_fixes",
             "hike_points",
             "saved_trails",
             "sync_actions",

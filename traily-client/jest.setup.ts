@@ -34,3 +34,22 @@ jest.mock("expo-battery", () => ({ useLowPowerMode: () => false }));
 jest.mock("expo-sqlite", () => ({
     openDatabaseAsync: () => Promise.reject(new Error("no SQLite in tests")),
 }));
+
+// No GPS in the tests: the permission is refused unless a test grants it.
+jest.mock("expo-location", () => {
+    const refused = { granted: false, canAskAgain: true, status: "denied" };
+    return {
+        Accuracy: { Highest: 5 },
+        ActivityType: { Fitness: 3 },
+        getForegroundPermissionsAsync: jest.fn(async () => refused),
+        requestForegroundPermissionsAsync: jest.fn(async () => refused),
+        hasServicesEnabledAsync: jest.fn(async () => true),
+        watchPositionAsync: jest.fn(async () => ({ remove: jest.fn() })),
+        startLocationUpdatesAsync: jest.fn(async () => {}),
+        stopLocationUpdatesAsync: jest.fn(async () => {}),
+        hasStartedLocationUpdatesAsync: jest.fn(async () => true),
+    };
+});
+
+// Tasks never run by themselves: a test calls the one it checks.
+jest.mock("expo-task-manager", () => ({ defineTask: jest.fn() }));

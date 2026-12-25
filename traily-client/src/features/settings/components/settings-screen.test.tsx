@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react-native";
 import * as Mapbox from "@rnmapbox/maps";
 import type { ReactElement } from "react";
-import { Alert } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 
 import {
     setSimulationScenario,
@@ -148,6 +148,28 @@ describe("SettingsScreen", () => {
             ["/settings/credits"],
             ["/settings/onboarding"],
         ]);
+    });
+
+    it("tells that the battery saver also spares the GPS", async () => {
+        await renderSettings();
+        expect(screen.getByText(/GPS moins précis/)).toBeTruthy();
+        choose("Économie de batterie", "Activée");
+        expect(radio("Économie de batterie", "Activée", true)).toBeTruthy();
+    });
+
+    it("leads to the battery settings of an Android phone", async () => {
+        const openSettings = jest
+            .spyOn(Linking, "openSettings")
+            .mockResolvedValue();
+        const label = /^Enregistrement écran verrouillé/;
+        await renderSettings();
+        expect(screen.queryByRole("button", { name: label })).toBeNull();
+        screen.unmount();
+
+        jest.replaceProperty(Platform, "OS", "android");
+        await renderSettings();
+        fireEvent.press(screen.getByRole("button", { name: label }));
+        expect(openSettings).toHaveBeenCalled();
     });
 
     it("signs the user out", async () => {

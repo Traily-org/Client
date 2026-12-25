@@ -10,13 +10,14 @@
             "bundleIdentifier": "com.traily.app",
             "config": {
                 "usesNonExemptEncryption": false
-            },
-            "infoPlist": {
-                "NSLocationWhenInUseUsageDescription": "Traily utilise votre position pour vous situer sur la carte et suivre votre randonnée."
             }
         },
         "android": {
             "package": "com.traily.app",
+            "permissions": [
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED"
+            ],
             "predictiveBackGestureEnabled": false
         },
         "web": {
@@ -33,6 +34,17 @@
                 }
             ],
             "@rnmapbox/maps",
+            [
+                "expo-location",
+                {
+                    "locationWhenInUsePermission": "Traily utilise votre position pour vous situer sur la carte et suivre votre randonnée, même écran verrouillé.",
+                    "locationAlwaysPermission": false,
+                    "locationAlwaysAndWhenInUsePermission": false,
+                    "motionUsagePermission": false,
+                    "isIosBackgroundLocationEnabled": true,
+                    "isAndroidForegroundServiceEnabled": true
+                }
+            ],
             "expo-secure-store",
             "expo-sqlite",
             ["expo-navigation-bar", { "hidden": true }]

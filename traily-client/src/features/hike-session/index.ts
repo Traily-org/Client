@@ -10,7 +10,7 @@ export { startHikePersistence } from "./services/hike-persistence";
 export { selectHikeTrail } from "./services/hike-session";
 export {
     SIMULATION_SCENARIO_OPTIONS,
-    type SimulationScenario,
+    type SimulationChoice,
 } from "./services/location-simulator";
 export { setSimulationScenario } from "./services/simulation-settings";
 export type { HikeTrail } from "./types";

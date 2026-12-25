@@ -7,17 +7,21 @@ import {
 } from "./polyline";
 import type { LngLat, LocationFix } from "../types";
 
-// TODO(gps): stands in for the location service until TRA-76, and stays
-// for development on the web and the simulators.
+// Stands in for the phone's GPS in development: on the web, on the
+// simulators, or to walk a trail from a desk.
 
 /** Ways of walking a trail the simulator can play. */
 export type SimulationScenario = "follow" | "detour" | "blocked" | "glitch";
 
+/** What the settings offer: a scenario, or the phone's GPS. */
+export type SimulationChoice = SimulationScenario | "off";
+
 /** Offered in the settings (development builds only), in display order. */
 export const SIMULATION_SCENARIO_OPTIONS: readonly {
-    value: SimulationScenario;
+    value: SimulationChoice;
     label: string;
 }[] = [
+    { value: "off", label: "Aucun (GPS réel)" },
     { value: "follow", label: "Tracé suivi" },
     { value: "detour", label: "Détour" },
     { value: "blocked", label: "Chemin bloqué" },
@@ -146,6 +150,7 @@ export function simulateFix(
         ),
         accuracyM: ACCURACY_M,
         timestamp,
+        speedMps: WALK_SPEED_MPS,
     };
     if (scenario !== "glitch") return fix;
     const fixCount = (walk.length / WALK_SPEED_MPS) * (1000 / FIX_INTERVAL_MS);
