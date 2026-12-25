@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassButton } from "@/components/glass-button";
 import { useGlassColors } from "@/components/glass-surface";
 import { Icon } from "@/components/icon";
+import { MIN_TOUCH_TARGET } from "@/constants/accessibility";
 import { EASE_OUT, ENTER_DURATION } from "@/constants/motion";
 import { mapOverlayColors } from "@/constants/theme-colors";
 
@@ -25,6 +26,8 @@ import { useHikeSession } from "../hooks/use-hike-session";
 import { startHike } from "../services/hike-session";
 
 const ROUND_SIZE = 76;
+/** Past the halo of Démarrer, which spreads 17 px around it. */
+const STACK_GAP = 22;
 // Same orange as the route and the trailhead marker on the map.
 const ACCENT = mapOverlayColors.accent;
 const ON_ACCENT = mapOverlayColors["on-accent"];
@@ -33,14 +36,20 @@ const PULSE_MS = 1600;
 interface HikeActionBarProps {
     /** Height of the map's corner buttons, to center the round button on. */
     cornerButtonSize: number;
+    /** Leads to the start of the picked trail; no button without it. */
+    onGoToTrailhead?: () => void;
 }
 
 /**
  * Hike action at the bottom center of the map, between the corner buttons:
- * start once a trail is picked, then photo once the hike runs. Ending the
- * hike is in its details (HikeStatusCard).
+ * start once a trail is picked, with a way to get to its trailhead above,
+ * then photo once the hike runs. Ending the hike is in its details
+ * (HikeStatusCard).
  */
-export function HikeActionBar({ cornerButtonSize }: HikeActionBarProps) {
+export function HikeActionBar({
+    cornerButtonSize,
+    onGoToTrailhead,
+}: HikeActionBarProps) {
     const insets = useSafeAreaInsets();
     const router = useRouter();
     const session = useHikeSession();
@@ -53,11 +62,44 @@ export function HikeActionBar({ cornerButtonSize }: HikeActionBarProps) {
     return (
         <View style={[styles.bar, { bottom }]}>
             {session.status === "idle" ? (
-                <StartButton onPress={() => startHike()} />
+                <>
+                    {onGoToTrailhead && (
+                        <TrailheadButton onPress={onGoToTrailhead} />
+                    )}
+                    <StartButton onPress={() => startHike()} />
+                </>
             ) : (
                 <PhotoButton onPress={() => router.push("/capture")} />
             )}
         </View>
+    );
+}
+
+/** Glass pill above Démarrer: the drive comes before the hike. */
+function TrailheadButton({ onPress }: { onPress: () => void }) {
+    const { ink } = useGlassColors();
+    return (
+        <Animated.View
+            entering={FadeInDown.duration(ENTER_DURATION).delay(170)}
+        >
+            <GlassButton
+                accessibilityLabel="Aller au départ"
+                accessibilityHint="Ouvre une app de navigation vers le départ du sentier"
+                radius={MIN_TOUCH_TARGET / 2}
+                onPress={onPress}
+                style={styles.trailhead}
+            >
+                <Icon
+                    ios="car.fill"
+                    material="directions_car"
+                    size={18}
+                    color={ink}
+                />
+                <Text style={[styles.trailheadLabel, { color: ink }]}>
+                    Aller au départ
+                </Text>
+            </GlassButton>
+        </Animated.View>
     );
 }
 
@@ -165,8 +207,17 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         alignItems: "center",
+        gap: STACK_GAP,
         pointerEvents: "box-none",
     },
+    trailhead: {
+        height: MIN_TOUCH_TARGET,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 8,
+        paddingHorizontal: 16,
+    },
+    trailheadLabel: { fontSize: 14, fontWeight: "600" },
     round: {
         width: ROUND_SIZE,
         height: ROUND_SIZE,
