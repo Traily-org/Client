@@ -32,6 +32,37 @@ describe("HikeActionBar", () => {
         ).toBeTruthy();
     });
 
+    it("leads to the trailhead until the hike starts", () => {
+        const onGoToTrailhead = jest.fn();
+        selectHikeTrail(TRAIL);
+        render(
+            <HikeActionBar
+                cornerButtonSize={92}
+                onGoToTrailhead={onGoToTrailhead}
+            />,
+        );
+        fireEvent.press(
+            screen.getByRole("button", { name: "Aller au départ" }),
+        );
+        expect(onGoToTrailhead).toHaveBeenCalledTimes(1);
+        expect(getHikeSession().status).toBe("idle");
+
+        fireEvent.press(
+            screen.getByRole("button", { name: "Démarrer la randonnée" }),
+        );
+        expect(
+            screen.queryByRole("button", { name: "Aller au départ" }),
+        ).toBeNull();
+    });
+
+    it("offers no way to the trailhead when it is unknown", () => {
+        selectHikeTrail(TRAIL);
+        render(<HikeActionBar cornerButtonSize={92} />);
+        expect(
+            screen.queryByRole("button", { name: "Aller au départ" }),
+        ).toBeNull();
+    });
+
     it("starts the hike, then offers the camera", () => {
         selectHikeTrail(TRAIL);
         render(<HikeActionBar cornerButtonSize={92} />);
