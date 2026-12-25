@@ -1,29 +1,33 @@
 import { useEffect, useEffectEvent } from "react";
 
-import { useSimulationScenario } from "./use-simulation-scenario";
 import { getElapsedMs } from "../services/hike-metrics";
 import { getHikeSession, recordFix } from "../services/hike-session";
-import { FIX_INTERVAL_MS, simulateFix } from "../services/location-simulator";
+import {
+    FIX_INTERVAL_MS,
+    simulateFix,
+    type SimulationScenario,
+} from "../services/location-simulator";
 import type { HikeStatus, LngLat } from "../types";
 
 /**
  * Feeds the hike with a simulated GPS fix every second while it runs, along
- * the scenario chosen in the settings.
- *
- * TODO(gps): replaced by the location service (TRA-76), which will call
- * `recordFix` with the real fixes.
+ * the scenario chosen in the settings. Null leaves it to the phone's GPS.
  */
 export function useSimulatedLocation(
     status: HikeStatus,
     route: LngLat[] | undefined,
+    scenario: SimulationScenario | null,
 ) {
-    const scenario = useSimulationScenario();
-    const running = status === "running" && route !== undefined;
+    const running =
+        status === "running" && route !== undefined && scenario !== null;
 
     const tick = useEffectEvent(() => {
-        if (!route) return;
-        const elapsedMs = getElapsedMs(getHikeSession(), Date.now());
-        recordFix(simulateFix(route, scenario, elapsedMs), route);
+        if (!route || !scenario) return;
+        const now = Date.now();
+        const elapsedMs = getElapsedMs(getHikeSession(), now);
+        // Dated as the phone's fixes are, not from the start of the hike.
+        const fix = simulateFix(route, scenario, elapsedMs);
+        recordFix({ ...fix, timestamp: now }, route);
     });
 
     useEffect(() => {
