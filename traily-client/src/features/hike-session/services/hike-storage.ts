@@ -68,6 +68,14 @@ function isFix(value: unknown): value is LocationFix {
     );
 }
 
+/** Point indexes, growing, as `segmentStarts` keeps them. */
+function isIndexes(value: unknown): value is number[] {
+    return (
+        Array.isArray(value) &&
+        value.every((index) => Number.isInteger(index) && index >= 0)
+    );
+}
+
 /** The track, kept point by point in its own table. */
 type SavedTrack = Pick<HikeTracking, "track" | "trackTimes">;
 
@@ -76,6 +84,8 @@ function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
     const saved = isRecord(value) ? value : {};
     const number = (field: unknown) =>
         typeof field === "number" && Number.isFinite(field) ? field : 0;
+    const measure = (field: unknown) =>
+        typeof field === "number" && Number.isFinite(field) ? field : null;
     return {
         ...NO_TRACKING,
         ...saved,
@@ -94,6 +104,11 @@ function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
         streak: number(saved.streak),
         position: isLngLat(saved.position) ? saved.position : null,
         heading: number(saved.heading),
+        segmentStarts: isIndexes(saved.segmentStarts)
+            ? saved.segmentStarts
+            : [],
+        altitudeM: measure(saved.altitudeM),
+        speedMps: measure(saved.speedMps),
     };
 }
 

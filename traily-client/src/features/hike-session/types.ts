@@ -3,13 +3,17 @@ export type HikeStatus = "idle" | "running" | "paused";
 /** `[longitude, latitude]`, the GeoJSON and MapLibre order. */
 export type LngLat = [number, number];
 
-/** A position given by the GPS (simulated until TRA-76). */
+/** A position given by the GPS, or by the simulator in development. */
 export interface LocationFix {
     lngLat: LngLat;
     /** Radius the real position lies within, in meters. */
     accuracyM: number;
     /** When the position was taken, in ms. */
     timestamp: number;
+    /** Altitude as the phone gives it, in meters, null when unknown. */
+    altitudeM?: number | null;
+    /** Speed measured by the GPS, in m/s, null when unknown. */
+    speedMps?: number | null;
 }
 
 /** What the GPS told about the hike so far (see hike-tracking). */
@@ -18,6 +22,11 @@ export interface HikeTracking {
     track: LngLat[];
     /** When each point of the track was taken (fix time, ms). */
     trackTimes: number[];
+    /**
+     * Indexes of the points that start a new stretch of the track, after a
+     * pause: the way made meanwhile is neither drawn nor counted.
+     */
+    segmentStarts: number[];
     /** Last fix kept, to tell a glitch from the next one. */
     lastFix: LocationFix | null;
     /** Length of the track, detours included, in meters. */
@@ -43,6 +52,10 @@ export interface HikeTracking {
     position: LngLat | null;
     /** Direction of travel, in degrees clockwise from north. */
     heading: number;
+    /** Smoothed altitude, in meters, null until a fix gives one. */
+    altitudeM: number | null;
+    /** Speed of the last fix, in m/s, null when the GPS gives none. */
+    speedMps: number | null;
 }
 
 /** Trail followed by the hike, picked in the search. */
@@ -51,6 +64,14 @@ export interface HikeTrail {
     name: string;
     distanceKm: number;
     elevationGainM: number;
+}
+
+/** What stays of a hike once ended, for its summary (TRA-80). */
+export interface FinishedHike {
+    trail: HikeTrail;
+    /** Time walked, pauses excluded. */
+    durationMs: number;
+    tracking: HikeTracking;
 }
 
 export interface HikeSession {

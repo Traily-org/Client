@@ -9,6 +9,7 @@ import {
 import { useHikeSession } from "./use-hike-session";
 import { useOffTrailFeedback } from "./use-off-trail-feedback";
 import { useSimulatedLocation } from "./use-simulated-location";
+import { splitTrack } from "../services/hike-tracking";
 import { measureLine, pointAtDistance, sliceLine } from "../services/polyline";
 import type { LngLat } from "../types";
 
@@ -73,7 +74,7 @@ export function useHikeMap(route: LngLat[] | undefined) {
             upcomingRoute: sliceLine(line, tracking.progressM, line.length),
             offTrail: tracking.offTrail,
             rejoin: tracking.offTrail ? tracking.rejoinPoint : null,
-            track: tracking.track,
+            track: splitTrack(tracking),
             paused: session.status === "paused",
             following,
             onRail,
