@@ -17,11 +17,5 @@ export function contentTypeOf(name: string): string {
     return type;
 }
 
-/** UUID v4 naming the outbox files, so two photos never collide. */
-export function createPhotoId(): string {
-    // shortcut: Math.random is not a secure source; fine for a local file name, switch to expo-crypto if ids must be unguessable.
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-    });
-}
+/** Names the outbox files, so two photos never collide. */
+export { createUuid as createPhotoId } from "@/utils/uuid";
