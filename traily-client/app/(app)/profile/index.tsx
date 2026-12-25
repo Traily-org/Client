@@ -8,6 +8,7 @@ export default function ProfileScreen() {
             story="3.4"
             links={[
                 { label: "Mon herbier", href: "/profile/herbarium" },
+                { label: "Mon bestiaire", href: "/profile/bestiary" },
                 { label: "Historique", href: "/profile/history" },
             ]}
         />
