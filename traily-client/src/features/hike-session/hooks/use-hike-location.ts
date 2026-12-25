@@ -7,6 +7,7 @@ import {
     hikeLocation,
     type HikeLocationStatus,
 } from "../services/hike-location";
+import { getHikeSession } from "../services/hike-session";
 import type { HikeSession, HikeStatus, LngLat } from "../types";
 
 export function useHikeLocationStatus(): HikeLocationStatus {
@@ -14,6 +15,15 @@ export function useHikeLocationStatus(): HikeLocationStatus {
         hikeLocation.subscribe,
         hikeLocation.getStatus,
         hikeLocation.getStatus,
+    );
+}
+
+/** False when the recording stops with the app off screen. */
+export function useRecordsInBackground(): boolean {
+    return useSyncExternalStore(
+        hikeLocation.subscribe,
+        hikeLocation.recordsInBackground,
+        hikeLocation.recordsInBackground,
     );
 }
 
@@ -43,7 +53,13 @@ export function useHikeLocation(
         });
         return () => {
             appState.remove();
-            hikeLocation.stop();
+            // Android takes the screens away when the app is swiped away,
+            // while its notification keeps the hike recorded.
+            const appClosed =
+                AppState.currentState === "background" &&
+                getHikeSession().status === "running";
+            if (appClosed) hikeLocation.leave();
+            else hikeLocation.stop();
         };
     }, [recording]);
 

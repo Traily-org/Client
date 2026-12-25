@@ -1,6 +1,6 @@
 import { getDatabase } from "@/lib/db";
 
-import type { HikeSession } from "../types";
+import type { HikeSession, LngLat } from "../types";
 import {
     discardHike,
     getHikeSession,
@@ -8,12 +8,21 @@ import {
     subscribeHikeSession,
 } from "./hike-session";
 import { createHikeStorage, type HikeStorage } from "./hike-storage";
+import { addFix } from "./hike-tracking";
 
 /**
  * Longest time without saving a running hike. A walker standing still, or
  * without a usable fix, adds no point to the track, but their time counts.
  */
 export const SAVE_INTERVAL_MS = 30_000;
+
+/** What the hike needs to know of the trails kept on the phone. */
+export interface HikeTrails {
+    /** Resolves once they are there. Must not reject. */
+    loaded: Promise<void>;
+    /** Route of a trail, to match what was recorded without the app. */
+    routeOf(trailId: string): LngLat[] | undefined;
+}
 
 export interface HikePersistence {
     /** Resolves once the saved hike is back, if any. Never rejects. */
@@ -25,6 +34,31 @@ export interface HikePersistence {
 async function openStorage(): Promise<HikeStorage | null> {
     const db = await getDatabase();
     return db && createHikeStorage(db);
+}
+
+/**
+ * The hike with what the phone recorded while the app was closed, as if it had
+ * come in live. Fixes already counted are older than its last one: left out.
+ */
+async function takeInFixes(
+    storage: HikeStorage,
+    userId: string,
+    session: HikeSession,
+    trails: HikeTrails,
+): Promise<HikeSession> {
+    const route = session.trail && trails.routeOf(session.trail.id);
+    if (!route) return session;
+    const fixes = await storage.loadFixes(userId);
+    if (fixes.length === 0) return session;
+    const tracking = fixes.reduce(
+        (current, fix) => addFix(current, fix, route),
+        session.tracking,
+    );
+    return {
+        ...session,
+        tracking,
+        remindersMuted: session.remindersMuted && tracking.offTrail,
+    };
 }
 
 function logFailure(action: string, error: unknown) {
@@ -41,13 +75,13 @@ let owner: { userId: string; restored: boolean } | null = null;
  * in memory.
  *
  * The hike of another account leaves the memory at once. The saved one comes
- * back after `trailsLoaded`, which must not reject: it shows its trail. A hike
- * in progress then replaces a trail picked or started meanwhile, which would
- * otherwise be saved over it.
+ * back once the trails are loaded: it shows its trail. What the phone recorded
+ * while the app was closed is added to it. A hike in progress then replaces a
+ * trail picked or started meanwhile, which would otherwise be saved over it.
  */
 export function startHikePersistence(
     userId: string,
-    trailsLoaded: Promise<void>,
+    trails: HikeTrails,
     getStorage: () => Promise<HikeStorage | null> = openStorage,
 ): HikePersistence {
     // Someone else's hike, safe in the database under their account.
@@ -128,15 +162,23 @@ export function startHikePersistence(
     }
 
     async function restore() {
-        await trailsLoaded;
+        await trails.loaded;
+        let restored: HikeSession | null = null;
+        let outdated = false;
         try {
             storage = await getStorage();
             saved = (await storage?.load(userId)) ?? null;
+            restored = saved;
+            if (storage && saved) {
+                restored = await takeInFixes(storage, userId, saved, trails);
+                // Recorded without the screens: ahead of the one in memory.
+                outdated = restored !== saved;
+            }
         } catch (error) {
             logFailure("restored", error);
         }
         if (last) return;
-        if (saved && !kept) restoreHike(saved);
+        if (restored && (!kept || outdated)) restoreHike(restored);
         current.restored = true;
         unsubscribe = subscribeHikeSession(onChange);
         restartTimer();

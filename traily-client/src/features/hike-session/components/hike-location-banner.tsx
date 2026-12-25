@@ -8,7 +8,10 @@ import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
-import { useHikeLocationStatus } from "../hooks/use-hike-location";
+import {
+    useHikeLocationStatus,
+    useRecordsInBackground,
+} from "../hooks/use-hike-location";
 import {
     hikeLocation,
     type HikeLocationStatus,
@@ -54,6 +57,11 @@ const MESSAGES: Record<HikeLocationStatus, Message | null> = {
     },
 };
 
+/** Shown while recording, when the phone refuses to do it in background. */
+const ON_SCREEN_ONLY: Message = {
+    text: "Garde l’app ouverte : ta trace s’arrête en arrière-plan.",
+};
+
 const ICONS: Record<
     "searching" | "problem",
     { ios: SFSymbol; material: AndroidSymbol }
@@ -63,11 +71,16 @@ const ICONS: Record<
 };
 
 /**
- * Under the hike card while the GPS doesn't record the hike: why, and the way
- * to fix it. Nothing once positions come in.
+ * Under the hike card while the GPS doesn't record the hike, or only with the
+ * app on screen: why, and the way to fix it. Nothing once all goes well.
  */
 export function HikeLocationBanner() {
-    const message = MESSAGES[useHikeLocationStatus()];
+    const status = useHikeLocationStatus();
+    const inBackground = useRecordsInBackground();
+    const message =
+        status === "tracking" && !inBackground
+            ? ON_SCREEN_ONLY
+            : MESSAGES[status];
     const { pressed, pressHandlers } = usePressed();
     const { warning, surface, "foreground-muted": muted } = useThemeColors();
 

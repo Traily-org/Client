@@ -42,6 +42,21 @@ export const MIGRATIONS: readonly string[] = [
         PRIMARY KEY (user_id, seq)
     );
     `,
+    // Positions received while the app was closed, until the hike takes them in.
+    `
+    CREATE TABLE hike_fixes (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        lng REAL NOT NULL,
+        lat REAL NOT NULL,
+        accuracy REAL NOT NULL,
+        altitude REAL,
+        speed REAL,
+        recorded_at REAL NOT NULL,
+        received_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_hike_fixes_user ON hike_fixes (user_id, seq);
+    `,
 ];
 
 /** Brings the database to the last version, each step all or nothing. */

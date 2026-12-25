@@ -23,6 +23,13 @@ describe("HikeLocationBanner", () => {
         },
     );
 
+    it("tells to keep the app open when it can't record in background", () => {
+        jest.spyOn(hikeLocation, "recordsInBackground").mockReturnValue(false);
+        renderWith("tracking");
+        expect(screen.getByText(/^Garde l’app ouverte/)).toBeTruthy();
+        expect(screen.queryByRole("button")).toBeNull();
+    });
+
     it("tells the signal is being searched, with nothing to do", () => {
         renderWith("searching");
         expect(screen.getByText("Recherche du signal GPS…")).toBeTruthy();

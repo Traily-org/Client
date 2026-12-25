@@ -14,6 +14,7 @@
         },
         "android": {
             "package": "com.traily.app",
+            "permissions": ["android.permission.POST_NOTIFICATIONS"],
             "predictiveBackGestureEnabled": false
         },
         "web": {
@@ -33,10 +34,12 @@
             [
                 "expo-location",
                 {
-                    "locationWhenInUsePermission": "Traily utilise votre position pour vous situer sur la carte et suivre votre randonnée.",
+                    "locationWhenInUsePermission": "Traily utilise votre position pour vous situer sur la carte et suivre votre randonnée, même écran verrouillé.",
                     "locationAlwaysPermission": false,
                     "locationAlwaysAndWhenInUsePermission": false,
-                    "motionUsagePermission": false
+                    "motionUsagePermission": false,
+                    "isIosBackgroundLocationEnabled": true,
+                    "isAndroidForegroundServiceEnabled": true
                 }
             ],
             "expo-secure-store",

@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { handleTrackingTask } from "../services/background-location";
 import { hikeLocation } from "../services/hike-location";
 import {
     endHike,
@@ -37,7 +38,7 @@ const GRANTED = {
 const flush = () => act(async () => {});
 
 describe("useHikeLocation", () => {
-    const remove = jest.fn();
+    const stopGps = mocked.stopLocationUpdatesAsync;
     let onAppState: (state: AppStateStatus) => void;
 
     beforeEach(() => {
@@ -50,7 +51,6 @@ describe("useHikeLocation", () => {
         );
         mocked.requestForegroundPermissionsAsync.mockResolvedValue(GRANTED);
         mocked.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
-        mocked.watchPositionAsync.mockResolvedValue({ remove });
         setSimulationScenario("off");
         endHike();
         selectHikeTrail(TRAIL);
@@ -69,22 +69,24 @@ describe("useHikeLocation", () => {
     }
 
     function sendFix(speed: number) {
-        const calls = mocked.watchPositionAsync.mock.calls;
-        const [, onLocation] = calls[calls.length - 1];
-        act(() => {
-            onLocation({
-                coords: {
-                    latitude: 45.8,
-                    longitude: 6.1,
-                    altitude: 900,
-                    accuracy: 5,
-                    altitudeAccuracy: 3,
-                    heading: 0,
-                    speed,
-                },
-                timestamp: Date.now(),
-            });
-        });
+        const location = {
+            coords: {
+                latitude: 45.8,
+                longitude: 6.1,
+                altitude: 900,
+                accuracy: 5,
+                altitudeAccuracy: 3,
+                heading: 0,
+                speed,
+            },
+            timestamp: Date.now(),
+        };
+        return act(() =>
+            handleTrackingTask({
+                data: { locations: [location] },
+                error: null,
+            }),
+        );
     }
 
     it("records the phone's positions only while the hike runs", async () => {
@@ -94,20 +96,22 @@ describe("useHikeLocation", () => {
 
         act(() => startHike());
         await flush();
-        sendFix(1.5);
+        await sendFix(1.5);
         expect(getHikeSession().tracking.track).toEqual([[6.1, 45.8]]);
         expect(result.current).toBe(1.5);
 
         act(() => pauseHike());
-        expect(remove).toHaveBeenCalledTimes(1);
+        await flush();
+        expect(stopGps).toHaveBeenCalledTimes(1);
         expect(result.current).toBeNull();
 
         act(() => resumeHike());
         await flush();
-        expect(mocked.watchPositionAsync).toHaveBeenCalledTimes(2);
+        expect(mocked.startLocationUpdatesAsync).toHaveBeenCalledTimes(2);
 
         act(() => endHike());
-        expect(remove).toHaveBeenCalledTimes(2);
+        await flush();
+        expect(stopGps).toHaveBeenCalledTimes(2);
         expect(hikeLocation.getStatus()).toBe("off");
     });
 
@@ -116,7 +120,22 @@ describe("useHikeLocation", () => {
         act(() => startHike());
         await flush();
         unmount();
-        expect(remove).toHaveBeenCalled();
+        await flush();
+        expect(stopGps).toHaveBeenCalled();
+    });
+
+    it("leaves the GPS on when the phone closes the app during a hike", async () => {
+        const { unmount } = renderLocation();
+        act(() => startHike());
+        await flush();
+        // Android: swiped away while the notification shows.
+        const { currentState } = AppState;
+        AppState.currentState = "background";
+        unmount();
+        await flush();
+        AppState.currentState = currentState;
+        expect(stopGps).not.toHaveBeenCalled();
+        expect(hikeLocation.getStatus()).toBe("off");
     });
 
     it("tries again on the way back from the phone's settings", async () => {

@@ -69,7 +69,7 @@ describe("phone location watch", () => {
         mocked.watchPositionAsync.mockResolvedValue({ remove });
         const fixes: LocationFix[] = [];
         const onError = jest.fn();
-        const stop = await phoneLocation.watch((fix) => {
+        const watch = await phoneLocation.watch((fix) => {
             fixes.push(fix);
         }, onError);
 
@@ -87,7 +87,8 @@ describe("phone location watch", () => {
         ]);
         onLocationError?.("lost");
         expect(onError).toHaveBeenCalled();
-        stop();
+        expect(watch.background).toBe(false);
+        void watch.stop();
         expect(remove).toHaveBeenCalled();
     });
 });

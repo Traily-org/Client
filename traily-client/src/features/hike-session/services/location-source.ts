@@ -14,18 +14,26 @@ export type LocationAccess =
     /** The phone's own location is turned off. */
     | "disabled";
 
-/**
- * Where the positions of a hike come from. The background tracking (TRA-77)
- * can provide its own without changing what listens to it.
- */
+export interface LocationWatch {
+    /** Whether positions still come with the app off screen. */
+    background: boolean;
+    stop(): void | Promise<void>;
+    /**
+     * Stops listening but lets the phone record, for the next launch. Without
+     * it, the source can only stop.
+     */
+    leave?(): void;
+}
+
+/** Where the positions of a hike come from. */
 export interface LocationSource {
     /** Tells the access; asks the user for it when `prompt`. */
     getAccess(prompt: boolean): Promise<LocationAccess>;
-    /** Gives each position until the returned function is called. */
+    /** Gives each position until the watch is stopped. */
     watch(
         onFix: (fix: LocationFix) => void,
         onError: () => void,
-    ): Promise<() => void>;
+    ): Promise<LocationWatch>;
 }
 
 /** A fix a second while walking (Android; iOS decides by itself). */
@@ -81,6 +89,6 @@ export const phoneLocation: LocationSource = {
             (location) => onFix(toLocationFix(location)),
             onError,
         );
-        return () => subscription.remove();
+        return { background: false, stop: () => subscription.remove() };
     },
 };

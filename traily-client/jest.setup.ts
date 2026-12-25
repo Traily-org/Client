@@ -40,9 +40,16 @@ jest.mock("expo-location", () => {
     const refused = { granted: false, canAskAgain: true, status: "denied" };
     return {
         Accuracy: { Highest: 5 },
+        ActivityType: { Fitness: 3 },
         getForegroundPermissionsAsync: jest.fn(async () => refused),
         requestForegroundPermissionsAsync: jest.fn(async () => refused),
         hasServicesEnabledAsync: jest.fn(async () => true),
         watchPositionAsync: jest.fn(async () => ({ remove: jest.fn() })),
+        startLocationUpdatesAsync: jest.fn(async () => {}),
+        stopLocationUpdatesAsync: jest.fn(async () => {}),
+        hasStartedLocationUpdatesAsync: jest.fn(async () => true),
     };
 });
+
+// Tasks never run by themselves: a test calls the one it checks.
+jest.mock("expo-task-manager", () => ({ defineTask: jest.fn() }));

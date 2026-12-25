@@ -1,7 +1,7 @@
 import type { SqlDatabase } from "@/lib/db";
 import { createTestDatabase } from "@/lib/db/testing/node-database";
 
-import type { HikeSession, LngLat } from "../types";
+import type { HikeSession, LngLat, LocationFix } from "../types";
 import { createHikeStorage, type HikeStorage } from "./hike-storage";
 import { NO_TRACKING } from "./hike-tracking";
 
@@ -253,5 +253,100 @@ describe("hike storage", () => {
             },
             remindersMuted: false,
         });
+    });
+});
+
+describe("hike storage in background", () => {
+    let db: SqlDatabase;
+    let storage: HikeStorage;
+
+    beforeEach(async () => {
+        jest.useFakeTimers({ now: 10 * MINUTE });
+        db = await createTestDatabase();
+        storage = createHikeStorage(db);
+    });
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    const fixAt = (timestamp: number): LocationFix => ({
+        lngLat: C,
+        accuracyM: 6,
+        timestamp,
+        altitudeM: 900.5,
+        speedMps: null,
+    });
+
+    it("gives back the fixes received meanwhile, in order", async () => {
+        await storage.save("user-a", hike([A]), 0);
+        expect(await storage.appendFixes([fixAt(5_000.5), fixAt(6_000)])).toBe(
+            true,
+        );
+        expect(await storage.loadFixes("user-a")).toEqual([
+            fixAt(5_000.5),
+            fixAt(6_000),
+        ]);
+        expect(await storage.loadFixes("user-b")).toEqual([]);
+    });
+
+    it("keeps no fix without a hike running", async () => {
+        expect(await storage.appendFixes([fixAt(1)])).toBe(false);
+        await storage.save(
+            "user-a",
+            hike([A], { status: "paused", runningSince: null }),
+            0,
+        );
+        expect(await storage.appendFixes([fixAt(1)])).toBe(false);
+        expect(await storage.loadFixes("user-a")).toEqual([]);
+    });
+
+    it("goes on running when it was recorded until now", async () => {
+        const running = hike([A]);
+        await storage.save("user-a", running, 0);
+        jest.setSystemTime(60 * MINUTE);
+        await storage.appendFixes([fixAt(60 * MINUTE)]);
+        jest.setSystemTime(61 * MINUTE);
+
+        expect(await storage.load("user-a")).toEqual(running);
+    });
+
+    it("comes back paused at the last fix when the recording stopped", async () => {
+        await storage.save("user-a", hike([A]), 0);
+        jest.setSystemTime(60 * MINUTE);
+        await storage.appendFixes([fixAt(60 * MINUTE)]);
+        jest.setSystemTime(180 * MINUTE);
+
+        const loaded = await storage.load("user-a");
+        expect(loaded).toMatchObject({
+            status: "paused",
+            elapsedBeforeMs: 60 * MINUTE,
+        });
+        // Written so: a GPS still on adds nothing to a paused hike.
+        expect(await storage.appendFixes([fixAt(181 * MINUTE)])).toBe(false);
+        // The same after another launch.
+        jest.setSystemTime(300 * MINUTE);
+        expect(await storage.load("user-a")).toEqual(loaded);
+    });
+
+    it("drops the fixes the saved hike already counts", async () => {
+        await storage.save("user-a", hike([A]), 0);
+        await storage.appendFixes([fixAt(1_500), fixAt(9_000)]);
+        // Its last fix is at 2 s.
+        await storage.save("user-a", hike([A, B]), 1);
+        expect(await storage.loadFixes("user-a")).toEqual([fixAt(9_000)]);
+
+        await storage.save(
+            "user-a",
+            hike([A, B], { status: "paused", runningSince: null }),
+            2,
+        );
+        expect(await storage.loadFixes("user-a")).toEqual([]);
+    });
+
+    it("forgets the fixes with the hike", async () => {
+        await storage.save("user-a", hike([A]), 0);
+        await storage.appendFixes([fixAt(5_000)]);
+        await storage.clear("user-a");
+        expect(await db.all("SELECT * FROM hike_fixes")).toEqual([]);
     });
 });

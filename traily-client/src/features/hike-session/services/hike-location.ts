@@ -1,10 +1,11 @@
 import type { LngLat, LocationFix } from "../types";
 import { recordFix } from "./hike-session";
 import { MAX_ACCURACY_M } from "./hike-tracking";
-import {
-    type LocationAccess,
-    type LocationSource,
-    phoneLocation,
+import { backgroundLocation } from "./background-location";
+import type {
+    LocationAccess,
+    LocationSource,
+    LocationWatch,
 } from "./location-source";
 
 /** What keeps the hike from being recorded. */
@@ -45,22 +46,26 @@ export function createHikeLocation(
     let route: LngLat[] = [];
     /** Bumped at each start and stop: what an older run gives is ignored. */
     let run = 0;
-    let stopWatch: (() => void) | null = null;
+    let watch: LocationWatch | null = null;
     let signalTimer: ReturnType<typeof setTimeout> | undefined;
     const listeners = new Set<() => void>();
+
+    function notify() {
+        listeners.forEach((listener) => listener());
+    }
 
     function setStatus(next: HikeLocationStatus) {
         if (next === status) return;
         status = next;
-        listeners.forEach((listener) => listener());
+        notify();
     }
 
     /** Ends the current run, whatever it was doing. */
     function close(next: HikeLocationStatus) {
         run++;
         clearTimeout(signalTimer);
-        stopWatch?.();
-        stopWatch = null;
+        void watch?.stop();
+        watch = null;
         setStatus(next);
     }
 
@@ -95,7 +100,7 @@ export function createHikeLocation(
             setStatus("searching");
             waitForSignal(current);
             let first = true;
-            const stop = await source.watch(
+            const opened = await source.watch(
                 (fix) => {
                     if (run !== current) return;
                     // Only the first one: a phone whose clock is ahead would
@@ -113,8 +118,12 @@ export function createHikeLocation(
                     if (run === current) close("failed");
                 },
             );
-            if (run === current) stopWatch = stop;
-            else stop();
+            if (run !== current) {
+                void opened.stop();
+                return;
+            }
+            watch = opened;
+            if (!opened.background) notify();
         } catch {
             if (run === current) close("failed");
         }
@@ -122,6 +131,8 @@ export function createHikeLocation(
 
     return {
         getStatus: () => status,
+        /** False when the recording stops with the app off screen. */
+        recordsInBackground: () => watch?.background ?? true,
         subscribe(listener: () => void) {
             listeners.add(listener);
             return () => {
@@ -139,6 +150,15 @@ export function createHikeLocation(
             route = nextRoute;
         },
         stop: () => close("off"),
+        /** The screens go, not the hike: lets the phone go on recording it. */
+        leave() {
+            const left = watch;
+            if (left?.leave) {
+                left.leave();
+                watch = null;
+            }
+            close("off");
+        },
         /** The user wants to try again: asks for access if needed. */
         retry() {
             if (status !== "off") void open(true);
@@ -151,4 +171,4 @@ export function createHikeLocation(
 }
 
 /** The phone's GPS feeding the current hike. */
-export const hikeLocation = createHikeLocation(phoneLocation, recordFix);
+export const hikeLocation = createHikeLocation(backgroundLocation, recordFix);

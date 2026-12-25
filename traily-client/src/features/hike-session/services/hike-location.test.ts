@@ -1,6 +1,6 @@
 import type { LngLat, LocationFix } from "../types";
 import { createHikeLocation, SIGNAL_LOST_MS } from "./hike-location";
-import type { LocationAccess } from "./location-source";
+import type { LocationAccess, LocationWatch } from "./location-source";
 
 const ROUTE: LngLat[] = [
     [6.1, 45.8],
@@ -17,7 +17,7 @@ function fix(changes: Partial<LocationFix> = {}): LocationFix {
 }
 
 /** A phone whose access and positions the test decides. */
-function createPhone(access: LocationAccess = "granted") {
+function createPhone(access: LocationAccess = "granted", background = true) {
     const watches: {
         onFix: (fix: LocationFix) => void;
         onError: () => void;
@@ -33,7 +33,7 @@ function createPhone(access: LocationAccess = "granted") {
             async (onFix: (fix: LocationFix) => void, onError: () => void) => {
                 const stop = jest.fn();
                 watches.push({ onFix, onError, stop });
-                return stop;
+                return { stop, background };
             },
         ),
     };
@@ -93,7 +93,7 @@ describe("hike location", () => {
         await settle();
         expect(phone.watch).not.toHaveBeenCalled();
 
-        let ready = (_stop: () => void) => {};
+        let ready = (_watch: LocationWatch) => {};
         phone.watch.mockImplementationOnce(
             () => new Promise((resolve) => (ready = resolve as typeof ready)),
         );
@@ -101,7 +101,7 @@ describe("hike location", () => {
         await settle();
         location.stop();
         const stop = jest.fn();
-        ready(stop);
+        ready({ stop, background: true });
         await settle();
         expect(stop).toHaveBeenCalled();
     });
@@ -184,6 +184,23 @@ describe("hike location", () => {
         // Every fix looks old when the clock is ahead: only one is lost.
         phone.watches[0].onFix(old);
         expect(record).toHaveBeenCalledTimes(1);
+    });
+
+    it("tells when the recording stops with the app off screen", async () => {
+        const location = createHikeLocation(
+            createPhone("granted", false),
+            jest.fn(),
+        );
+        const listener = jest.fn();
+        location.subscribe(listener);
+        expect(location.recordsInBackground()).toBe(true);
+        location.start(ROUTE);
+        await settle();
+        expect(location.recordsInBackground()).toBe(false);
+        expect(listener).toHaveBeenCalled();
+
+        location.stop();
+        expect(location.recordsInBackground()).toBe(true);
     });
 
     it("tells its listeners until they leave", async () => {

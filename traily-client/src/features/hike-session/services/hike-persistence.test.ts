@@ -1,8 +1,9 @@
 import { createTestDatabase } from "@/lib/db/testing/node-database";
 
-import type { HikeSession, LngLat } from "../types";
+import type { HikeSession, LngLat, LocationFix } from "../types";
 import {
     type HikePersistence,
+    type HikeTrails,
     SAVE_INTERVAL_MS,
     startHikePersistence,
 } from "./hike-persistence";
@@ -28,16 +29,22 @@ const ROUTE: LngLat[] = [
     [6.1, 45.81],
 ];
 
+const TRAILS: HikeTrails = {
+    loaded: Promise.resolve(),
+    routeOf: (id) => (id === TRAIL.id ? ROUTE : undefined),
+};
+
+function fixAt(meters: number): LocationFix {
+    return {
+        lngLat: [6.1, 45.8 + meters / 111_195],
+        accuracyM: 5,
+        timestamp: Date.now(),
+    };
+}
+
 /** A fix `meters` along the route. */
 function walkTo(meters: number) {
-    recordFix(
-        {
-            lngLat: [6.1, 45.8 + meters / 111_195],
-            accuracyM: 5,
-            timestamp: Date.now(),
-        },
-        ROUTE,
-    );
+    recordFix(fixAt(meters), ROUTE);
 }
 
 describe("hike persistence", () => {
@@ -47,7 +54,7 @@ describe("hike persistence", () => {
     async function start(userId = "user-a") {
         const persistence = startHikePersistence(
             userId,
-            Promise.resolve(),
+            TRAILS,
             async () => storage,
         );
         started.push(persistence);
@@ -66,6 +73,8 @@ describe("hike persistence", () => {
             load: jest.fn(real.load),
             save: jest.fn(real.save),
             clear: jest.fn(real.clear),
+            loadFixes: jest.fn(real.loadFixes),
+            appendFixes: jest.fn(real.appendFixes),
         };
         endHike();
     });
@@ -101,6 +110,80 @@ describe("hike persistence", () => {
         expect(track).toHaveLength(2);
     });
 
+    /** The app is killed; the phone still records, up to `meters`. */
+    async function walkWithoutApp(app: HikePersistence, meters: number) {
+        await settle();
+        await app.stop();
+        endHike();
+        for (let done = 60; done <= meters; done += 60) {
+            await jest.advanceTimersByTimeAsync(60_000);
+            await storage.appendFixes([fixAt(done)]);
+        }
+    }
+
+    it("takes in what was recorded while the app was killed", async () => {
+        const app = await start();
+        selectHikeTrail(TRAIL);
+        startHike();
+        walkTo(0);
+        await walkWithoutApp(app, 300);
+        await start();
+
+        const session = getHikeSession();
+        expect(session.status).toBe("running");
+        expect(session.tracking.track).toHaveLength(6);
+        expect(session.tracking.distanceM).toBeCloseTo(300, -1);
+        expect(session.tracking.progressM).toBeCloseTo(300, -1);
+
+        // Saved with the hike: counted once, even after another kill.
+        await settle();
+        expect(await storage.loadFixes("user-a")).toEqual([]);
+        await walkWithoutApp(started[started.length - 1], 0);
+        await start();
+        expect(getHikeSession().tracking.track).toEqual(session.tracking.track);
+    });
+
+    it("takes them in when only the screens had gone", async () => {
+        const app = await start();
+        selectHikeTrail(TRAIL);
+        startHike();
+        walkTo(0);
+        await settle();
+        // Android: swiped away, the notification keeps the app's memory.
+        await app.stop();
+        await jest.advanceTimersByTimeAsync(60_000);
+        await storage.appendFixes([fixAt(60)]);
+        await start();
+
+        expect(getHikeSession().status).toBe("running");
+        expect(getHikeSession().tracking.track).toHaveLength(2);
+    });
+
+    it("pauses at the last fix when the recording had stopped", async () => {
+        const app = await start();
+        selectHikeTrail(TRAIL);
+        startHike();
+        walkTo(0);
+        await walkWithoutApp(app, 300);
+        await jest.advanceTimersByTimeAsync(60 * 60_000);
+        await start();
+
+        const session = getHikeSession();
+        expect(session.status).toBe("paused");
+        expect(session.elapsedBeforeMs).toBe(5 * 60_000);
+        expect(session.tracking.track).toHaveLength(6);
+    });
+
+    it("brings the hike back without a route to match the fixes", async () => {
+        const app = await start();
+        selectHikeTrail({ ...TRAIL, id: "unknown" });
+        startHike();
+        walkTo(0);
+        await walkWithoutApp(app, 120);
+        await start();
+        expect(getHikeSession().tracking.track).toHaveLength(1);
+    });
+
     it("does not replace a trail picked meanwhile", async () => {
         const app = await start();
         selectHikeTrail(TRAIL);
@@ -110,7 +193,7 @@ describe("hike persistence", () => {
 
         const persistence = startHikePersistence(
             "user-a",
-            Promise.resolve(),
+            TRAILS,
             async () => storage,
         );
         started.push(persistence);
@@ -139,7 +222,7 @@ describe("hike persistence", () => {
 
             const persistence = startHikePersistence(
                 "user-a",
-                Promise.resolve(),
+                TRAILS,
                 async () => storage,
             );
             started.push(persistence);
@@ -169,7 +252,7 @@ describe("hike persistence", () => {
         // The same account signs in again, its hike still in memory.
         const second = startHikePersistence(
             "user-a",
-            Promise.resolve(),
+            TRAILS,
             async () => storage,
         );
         started.push(second);
@@ -366,7 +449,11 @@ describe("hike persistence", () => {
             loadTrails = resolve;
         });
         started.push(
-            startHikePersistence("user-b", trailsLoaded, async () => storage),
+            startHikePersistence(
+                "user-b",
+                { ...TRAILS, loaded: trailsLoaded },
+                async () => storage,
+            ),
         );
 
         expect(getHikeSession()).toMatchObject({ trail: null, status: "idle" });
@@ -385,7 +472,7 @@ describe("hike persistence", () => {
         });
         const persistence = startHikePersistence(
             "user-a",
-            trailsLoaded,
+            { ...TRAILS, loaded: trailsLoaded },
             async () => storage,
         );
         started.push(persistence);
@@ -415,11 +502,7 @@ describe("hike persistence", () => {
         ["a database that fails", () => Promise.reject(new Error("locked"))],
     ])("works in memory with %s", async (_name, getStorage) => {
         const log = jest.spyOn(console, "log").mockImplementation(() => {});
-        const persistence = startHikePersistence(
-            "user-a",
-            Promise.resolve(),
-            getStorage,
-        );
+        const persistence = startHikePersistence("user-a", TRAILS, getStorage);
         started.push(persistence);
         await persistence.ready;
         selectHikeTrail(TRAIL);
