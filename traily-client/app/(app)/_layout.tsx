@@ -86,6 +86,8 @@ export default function AppLayout() {
                     presentation: "modal",
                     gestureEnabled: false,
                     headerBackVisible: false,
+                    // The web header ignores headerBackVisible.
+                    headerLeft: () => null,
                 }}
             />
             <Stack.Screen
