@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Alert, Platform, ScrollView } from "react-native";
+import { Alert, Linking, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -265,6 +265,21 @@ export function SettingsScreen() {
                                     offlineStorage.deleteAll,
                                 )
                             }
+                        />
+                    </ListSection>
+                )}
+
+                {Platform.OS === "android" && (
+                    <ListSection title="Randonnée">
+                        <ListRow
+                            label="Enregistrement écran verrouillé"
+                            description="Si ta trace s’interrompt, retire Traily des économies de batterie du téléphone"
+                            icon={{
+                                ios: "battery.100",
+                                material: "battery_alert",
+                            }}
+                            showChevron
+                            onPress={() => void Linking.openSettings()}
                         />
                     </ListSection>
                 )}
