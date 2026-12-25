@@ -39,16 +39,35 @@ const LOOKAHEAD_M = 300;
 /** Distance walked needed to tell the direction of travel from the track. */
 const HEADING_MIN_M = 8;
 /**
- * Move needed before the track gets a new point, in meters: about twice the
- * GPS noise, so standing still or walking slowly doesn't add distance.
+ * Move needed before the track gets a new point: beyond the GPS noise, which
+ * would otherwise count as distance. In meters, and in share of the fix's
+ * accuracy.
  */
 export const TRACK_MIN_STEP_M = 5;
+const STEP_PER_ACCURACY = 1.5;
+/**
+ * Below this speed, in m/s, the walker rests: the position still drifts by
+ * several meters, so the track waits for a longer move. A very slow climb is
+ * recorded all the same, by longer steps.
+ */
+const REST_SPEED_MPS = 0.3;
+const REST_MIN_STEP_M = 20;
+const REST_STEP_PER_ACCURACY = 3;
 
 /**
- * Share of each new altitude in the one shown: the GPS is several times less
- * precise in height than on the ground, and jumps by meters at rest.
+ * Longest time between two fixes for the speeds they measured to tell how far
+ * the walker went meanwhile, in seconds.
  */
-const ALTITUDE_SMOOTHING = 0.3;
+const SPEED_VALID_S = 10;
+/** Way faster than the measured speeds that a walker may have gone. */
+const SPEED_MARGIN_MPS = 1;
+
+/**
+ * Time over which the altitude is averaged, in seconds: the GPS is several
+ * times less precise in height than on the ground, and jumps by meters at
+ * rest.
+ */
+const ALTITUDE_AVERAGE_S = 8;
 
 export const NO_TRACKING: HikeTracking = {
     track: [],
@@ -99,10 +118,28 @@ export function splitTrack({
 function smoothAltitude(
     current: number | null,
     next: number | null | undefined,
+    seconds: number,
 ): number | null {
     if (next == null) return current;
     if (current === null) return next;
-    return current + ALTITUDE_SMOOTHING * (next - current);
+    // By time, not by fix: they come more or less often with the pace.
+    const weight = 1 - Math.exp(-seconds / ALTITUDE_AVERAGE_S);
+    return current + weight * (next - current);
+}
+
+/** Fastest the walker may have gone between two fixes, in m/s. */
+function maxSpeed(fix: LocationFix, last: LocationFix, seconds: number) {
+    if (fix.speedMps == null || last.speedMps == null) return MAX_SPEED_MPS;
+    if (seconds > SPEED_VALID_S) return MAX_SPEED_MPS;
+    const measured = Math.max(fix.speedMps, last.speedMps);
+    return Math.min(MAX_SPEED_MPS, measured + SPEED_MARGIN_MPS);
+}
+
+/** Move needed from the last point of the track to add this fix to it. */
+function minStep({ accuracyM, speedMps }: LocationFix): number {
+    return speedMps != null && speedMps < REST_SPEED_MPS
+        ? Math.max(REST_MIN_STEP_M, REST_STEP_PER_ACCURACY * accuracyM)
+        : Math.max(TRACK_MIN_STEP_M, STEP_PER_ACCURACY * accuracyM);
 }
 
 /** True when the fix is too imprecise, or too far to have been walked. */
@@ -112,7 +149,7 @@ export function isGlitch(fix: LocationFix, last: LocationFix | null): boolean {
     const seconds = (fix.timestamp - last.timestamp) / 1000;
     if (seconds <= 0) return true;
     // The fix's own uncertainty doesn't count as walking.
-    const reach = MAX_SPEED_MPS * seconds + fix.accuracyM;
+    const reach = maxSpeed(fix, last, seconds) * seconds + fix.accuracyM;
     return metersBetween(last.lngLat, fix.lngLat) > reach;
 }
 
@@ -185,7 +222,7 @@ export function addFix(
             ? tracking.track[tracking.track.length - 1]
             : undefined;
     const step = lastPoint ? metersBetween(lastPoint, fix.lngLat) : 0;
-    const grows = !lastPoint || step >= TRACK_MIN_STEP_M;
+    const grows = !lastPoint || step >= minStep(fix);
 
     return {
         track: grows ? [...tracking.track, fix.lngLat] : tracking.track,
@@ -211,7 +248,13 @@ export function addFix(
         // aside, where the GPS put them.
         position: onRoute ? match.point : fix.lngLat,
         heading,
-        altitudeM: smoothAltitude(tracking.altitudeM, fix.altitudeM),
+        altitudeM: smoothAltitude(
+            tracking.altitudeM,
+            fix.altitudeM,
+            tracking.lastFix
+                ? (fix.timestamp - tracking.lastFix.timestamp) / 1000
+                : Infinity,
+        ),
         speedMps: fix.speedMps ?? null,
     };
 }

@@ -211,3 +211,112 @@ describe("hike tracking", () => {
         expect(without.speedMps).toBeNull();
     });
 });
+
+/** Repeatable random numbers, around 0 with a spread of 1. */
+function createNoise(seed: number) {
+    let state = seed;
+    const random = () => {
+        state = (state * 1_664_525 + 1_013_904_223) % 2 ** 32;
+        return (state + 1) / (2 ** 32 + 1);
+    };
+    return () =>
+        Math.sqrt(-2 * Math.log(random())) * Math.cos(2 * Math.PI * random());
+}
+
+/**
+ * Fixes of a real GPS walking up the route at `speed`: its error drifts
+ * slowly around the walker, by a few meters.
+ */
+function noisyWalk(
+    {
+        speed,
+        seconds,
+        every,
+    }: { speed: number; seconds: number; every: number },
+    seed: number,
+): HikeTracking {
+    const noise = createNoise(seed);
+    const SPREAD_M = 4;
+    const keep = Math.exp(-every / 30);
+    const renew = Math.sqrt(1 - keep ** 2) * SPREAD_M;
+    let [east, north] = [noise() * SPREAD_M, noise() * SPREAD_M];
+    let tracking = NO_TRACKING;
+    for (let t = 0; t <= seconds; t += every) {
+        tracking = addFix(
+            tracking,
+            {
+                ...fix(at(speed * t + north, east), t, 6),
+                speedMps: Math.abs(speed + noise() * 0.08),
+            },
+            ROUTE,
+        );
+        east = east * keep + noise() * renew;
+        north = north * keep + noise() * renew;
+    }
+    return tracking;
+}
+
+describe("hike tracking on noisy traces", () => {
+    const SEEDS = [1, 2, 3, 4, 5];
+
+    it.each(SEEDS)("adds next to nothing in an hour of rest (%s)", (seed) => {
+        const rest = noisyWalk({ speed: 0, seconds: 3600, every: 5 }, seed);
+        expect(rest.distanceM).toBeLessThan(60);
+    });
+
+    it.each(SEEDS)("measures a walk within 5 %% (%s)", (seed) => {
+        for (const every of [1, 2, 5]) {
+            const { distanceM } = noisyWalk(
+                { speed: 1.25, seconds: 1500, every },
+                seed,
+            );
+            expect(Math.abs(distanceM - 1875) / 1875).toBeLessThan(0.05);
+        }
+    });
+
+    it("drops a jump the measured speed rules out", () => {
+        const slow = { speedMps: 0.5 };
+        const last = { ...fix(at(0), 0), ...slow };
+        const jump = { ...fix(at(0, 22), 5), ...slow };
+        expect(isGlitch(jump, last)).toBe(true);
+        // Without a speed, a runner could have made it.
+        expect(isGlitch({ ...jump, speedMps: null }, last)).toBe(false);
+        // Nothing tells the speed between two fixes far apart in time.
+        expect(isGlitch({ ...jump, timestamp: 15_000 }, last)).toBe(false);
+    });
+
+    it("keeps the fixes of someone who starts running", () => {
+        const last = { ...fix(at(0), 0), speedMps: 0 };
+        const next = { ...fix(at(16), 5), speedMps: 3.5 };
+        expect(isGlitch(next, last)).toBe(false);
+    });
+
+    it("records a very slow climb, by longer steps", () => {
+        const points = Array.from({ length: 60 }, (_, i) => at(i * 2));
+        const climb = points.reduce(
+            (current, point, i) =>
+                addFix(
+                    current,
+                    { ...fix(point, i * 10), speedMps: 0.2 },
+                    ROUTE,
+                ),
+            NO_TRACKING,
+        );
+        expect(climb.distanceM).toBeGreaterThan(100);
+    });
+
+    it("smooths the altitude alike however often the fixes come", () => {
+        const climbTo = (every: number) => {
+            let tracking = NO_TRACKING;
+            for (let t = 0; t <= 20; t += every) {
+                tracking = addFix(
+                    tracking,
+                    { ...fix(at(t), t), altitudeM: t === 0 ? 1000 : 1010 },
+                    ROUTE,
+                );
+            }
+            return tracking.altitudeM ?? 0;
+        };
+        expect(climbTo(5)).toBeCloseTo(climbTo(1), 5);
+    });
+});
