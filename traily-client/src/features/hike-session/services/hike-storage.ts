@@ -35,10 +35,15 @@ const STATUSES: readonly unknown[] = [
     "idle",
     "running",
     "paused",
+    "ended",
 ] satisfies HikeStatus[];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTime(value: unknown): value is number {
+    return typeof value === "number" && Number.isFinite(value);
 }
 
 function isTrail(value: unknown): value is HikeTrail {
@@ -82,6 +87,7 @@ type SavedTrack = Pick<HikeTracking, "track" | "trackTimes">;
 /** Each field as saved, or its start value when it can't be used. */
 function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
     const saved = isRecord(value) ? value : {};
+    const elevation = isRecord(saved.elevation) ? saved.elevation : {};
     const number = (field: unknown) =>
         typeof field === "number" && Number.isFinite(field) ? field : 0;
     const measure = (field: unknown) =>
@@ -107,6 +113,12 @@ function parseTracking(value: unknown, track: SavedTrack): HikeTracking {
         segmentStarts: isIndexes(saved.segmentStarts)
             ? saved.segmentStarts
             : [],
+        elevation: {
+            averageM: measure(elevation.averageM),
+            countedM: measure(elevation.countedM),
+            gainM: measure(elevation.gainM),
+            lossM: measure(elevation.lossM),
+        },
         altitudeM: measure(saved.altitudeM),
         speedMps: measure(saved.speedMps),
     };
@@ -135,6 +147,9 @@ function parseSession(state: string, track: SavedTrack): HikeSession | null {
     const session = value as unknown as HikeSession;
     return {
         ...session,
+        id: typeof value.id === "string" ? value.id : null,
+        startedAt: isTime(value.startedAt) ? value.startedAt : null,
+        endedAt: isTime(value.endedAt) ? value.endedAt : null,
         remindersMuted: session.remindersMuted === true,
         tracking: parseTracking(value.tracking, track),
     };

@@ -29,7 +29,7 @@ import type { LngLat } from "../types";
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
     const running = session.status === "running";
-    const active = session.status !== "idle";
+    const active = running || session.status === "paused";
     const [following, setFollowing] = useState(true);
     const [onRail, setOnRail] = useState(true);
     const [orientation, setOrientation] = useState<HikeOrientation>("heading");
@@ -52,7 +52,10 @@ export function useHikeMap(route: LngLat[] | undefined) {
 
     useHikeLocation(session.status, route);
     useOfflineTrailMap(
-        session.trail && route && route.length >= 2
+        session.trail &&
+            session.status !== "ended" &&
+            route &&
+            route.length >= 2
             ? { id: session.trail.id, name: session.trail.name, route }
             : null,
     );

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import {
-    endHike,
+    discardHike,
     getHikeSession,
     recordFix,
     selectHikeTrail,
@@ -13,14 +13,14 @@ import { setSimulationScenario } from "../services/simulation-settings";
 import type { LngLat } from "../types";
 import { HikeStatusCard } from "./hike-status-card";
 
-const mockPush = jest.fn();
 let mockOfflineMapState: OfflineMapState = { status: "idle" };
 jest.mock("@/features/map", () => ({
     ...jest.requireActual("@/features/map"),
     useOfflineMapState: () => mockOfflineMapState,
     openOfflineOffer: jest.fn(),
 }));
-jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 const TRAIL = {
     id: "semnoz",
@@ -44,8 +44,7 @@ describe("HikeStatusCard", () => {
     beforeEach(() => {
         mockOfflineMapState = { status: "idle" };
         jest.mocked(openOfflineOffer).mockClear();
-        endHike();
-        mockPush.mockClear();
+        discardHike();
         setSimulationScenario("off");
         jest.useFakeTimers({ now: 0 });
     });
@@ -86,7 +85,7 @@ describe("HikeStatusCard", () => {
         ).toBeTruthy();
     });
 
-    it("asks before ending, then opens the summary", () => {
+    it("asks before ending, then leaves the place to the summary", () => {
         startAndRender();
         press(/Afficher les détails$/);
         press("Terminer la randonnée");
@@ -96,8 +95,8 @@ describe("HikeStatusCard", () => {
 
         press("Terminer la randonnée");
         press("Terminer");
-        expect(getHikeSession().status).toBe("idle");
-        expect(mockPush).toHaveBeenCalledWith("/hike-summary");
+        expect(getHikeSession().status).toBe("ended");
+        expect(screen.toJSON()).toBeNull();
     });
 
     it("lets the user drop the trail before starting", () => {

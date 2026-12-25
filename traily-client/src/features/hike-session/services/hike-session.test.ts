@@ -1,3 +1,5 @@
+import { isUuid } from "@/utils/uuid";
+
 import {
     formatDistanceKm,
     formatDirection,
@@ -12,10 +14,10 @@ import {
     clearHikeTrail,
     discardHike,
     endHike,
-    getFinishedHike,
     getHikeSession,
     pauseHike,
     recordFix,
+    restoreHike,
     resumeHike,
     selectHikeTrail,
     startHike,
@@ -35,13 +37,13 @@ const ROUTE: LngLat[] = [
 const MINUTE = 60_000;
 
 describe("hike session", () => {
-    beforeEach(() => endHike());
+    beforeEach(() => discardHike());
 
     it("keeps the picked trail until the hike ends", () => {
         selectHikeTrail(TRAIL);
         startHike(0);
         expect(getHikeSession().trail).toEqual(TRAIL);
-        endHike();
+        discardHike();
         expect(getHikeSession()).toMatchObject({ status: "idle", trail: null });
     });
 
@@ -90,36 +92,72 @@ describe("hike session", () => {
         });
     });
 
-    it("keeps the finished hike for its summary, until the next one", () => {
+    it("gives each hike its own id and start", () => {
+        selectHikeTrail(TRAIL);
+        expect(getHikeSession()).toMatchObject({ id: null, startedAt: null });
+        startHike(MINUTE);
+        const { id, startedAt } = getHikeSession();
+        expect(isUuid(id ?? "")).toBe(true);
+        expect(startedAt).toBe(MINUTE);
+        pauseHike(2 * MINUTE);
+        resumeHike(3 * MINUTE);
+        expect(getHikeSession()).toMatchObject({ id, startedAt });
+
         discardHike();
         selectHikeTrail(TRAIL);
-        endHike();
-        expect(getFinishedHike()).toBeNull();
+        startHike(4 * MINUTE);
+        expect(getHikeSession().id).not.toBe(id);
+    });
 
+    it("keeps the ended hike until it is discarded", () => {
         selectHikeTrail(TRAIL);
+        endHike();
+        expect(getHikeSession().status).toBe("idle");
+
         startHike(0);
         recordFix({ lngLat: ROUTE[0], accuracyM: 5, timestamp: 1000 }, ROUTE);
-        const { tracking } = getHikeSession();
+        const { id, tracking } = getHikeSession();
         endHike(10 * MINUTE);
-        expect(getHikeSession().status).toBe("idle");
-        expect(getFinishedHike()).toEqual({
+        const ended = getHikeSession();
+        expect(ended).toMatchObject({
+            id,
+            status: "ended",
             trail: TRAIL,
-            durationMs: 10 * MINUTE,
+            startedAt: 0,
+            endedAt: 10 * MINUTE,
+            elapsedBeforeMs: 10 * MINUTE,
+            runningSince: null,
             tracking,
         });
 
-        selectHikeTrail(TRAIL);
+        // Nothing changes it any more.
+        endHike(20 * MINUTE);
+        resumeHike(20 * MINUTE);
         startHike(20 * MINUTE);
-        expect(getFinishedHike()).toBeNull();
+        selectHikeTrail({ ...TRAIL, id: "other" });
+        expect(getHikeSession()).toBe(ended);
+
+        discardHike();
+        expect(getHikeSession()).toMatchObject({ status: "idle", trail: null });
     });
 
-    it("forgets a discarded hike, finished or not", () => {
+    it("never ends before it started, whatever the phone's clock", () => {
         selectHikeTrail(TRAIL);
-        startHike(0);
-        endHike(MINUTE);
-        discardHike();
-        expect(getFinishedHike()).toBeNull();
-        expect(getHikeSession()).toMatchObject({ status: "idle", trail: null });
+        startHike(10 * MINUTE);
+        endHike(5 * MINUTE);
+        expect(getHikeSession().endedAt).toBe(10 * MINUTE);
+    });
+
+    it("ends a hike saved by an older version, without id nor start", () => {
+        selectHikeTrail(TRAIL);
+        restoreHike({
+            ...getHikeSession(),
+            status: "paused",
+            elapsedBeforeMs: 3 * MINUTE,
+        });
+        endHike(10 * MINUTE);
+        expect(getHikeSession().startedAt).toBe(7 * MINUTE);
+        expect(isUuid(getHikeSession().id ?? "")).toBe(true);
     });
 });
 

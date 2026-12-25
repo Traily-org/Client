@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 import { useEffect, useState } from "react";
 import {
@@ -83,7 +82,7 @@ function useToneColors(): Record<Tone, string> {
 
 // The time turns amber while paused, so a glance tells whether it counts.
 const STATUS: Record<
-    HikeStatus,
+    Exclude<HikeStatus, "ended">,
     { label: string; tone: Tone; ios: SFSymbol; material: AndroidSymbol }
 > = {
     running: {
@@ -118,7 +117,6 @@ export function HikeStatusCard() {
     const { elapsedMs, distanceKm, progressShare } = useHikeProgress(session);
     const speedMps = useLiveSpeed(session);
     const simulated = useSimulationScenario() !== "off";
-    const router = useRouter();
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
     const offlineMapState = useOfflineMapState();
@@ -127,13 +125,13 @@ export function HikeStatusCard() {
     const tones = useToneColors();
 
     const trail = session.trail;
-    if (!trail) return null;
+    // Once over, the summary takes its place.
+    if (!trail || session.status === "ended") return null;
 
     function handleEnd() {
         setConfirmingEnd(false);
         setExpanded(false);
         endHike();
-        router.push("/hike-summary");
     }
 
     const status = STATUS[session.status];

@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react-native";
 
 import {
     clearHikeTrail,
-    endHike,
+    discardHike,
     getHikeSession,
     pauseHike,
     recordFix,
@@ -27,7 +27,7 @@ const ROUTE: LngLat[] = [
 const MINUTE = 60_000;
 
 describe("useHikeSession", () => {
-    beforeEach(() => endHike());
+    beforeEach(() => discardHike());
 
     it("re-renders when the shared session changes and unsubscribes on unmount", () => {
         const { result, unmount } = renderHook(() => useHikeSession());
@@ -46,7 +46,7 @@ describe("useHikeSession", () => {
 
 describe("useHikeProgress", () => {
     beforeEach(() => {
-        endHike();
+        discardHike();
         jest.useFakeTimers({ now: 0 });
         selectHikeTrail(TRAIL);
     });

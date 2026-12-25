@@ -4,7 +4,7 @@ import { AppState, type AppStateStatus } from "react-native";
 
 import { hikeLocation } from "../services/hike-location";
 import {
-    endHike,
+    discardHike,
     getHikeSession,
     pauseHike,
     resumeHike,
@@ -52,11 +52,11 @@ describe("useHikeLocation", () => {
         mocked.getForegroundPermissionsAsync.mockResolvedValue(GRANTED);
         mocked.watchPositionAsync.mockResolvedValue({ remove });
         setSimulationScenario("off");
-        endHike();
+        discardHike();
         selectHikeTrail(TRAIL);
     });
     afterEach(() => {
-        act(() => endHike());
+        act(() => discardHike());
         jest.restoreAllMocks();
     });
 
@@ -106,7 +106,7 @@ describe("useHikeLocation", () => {
         await flush();
         expect(mocked.watchPositionAsync).toHaveBeenCalledTimes(2);
 
-        act(() => endHike());
+        act(() => discardHike());
         expect(remove).toHaveBeenCalledTimes(2);
         expect(hikeLocation.getStatus()).toBe("off");
     });

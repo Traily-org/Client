@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import {
-    endHike,
+    discardHike,
     getHikeSession,
     selectHikeTrail,
 } from "../services/hike-session";
@@ -19,7 +19,7 @@ const TRAIL = {
 
 describe("HikeActionBar", () => {
     beforeEach(() => {
-        endHike();
+        discardHike();
         mockPush.mockClear();
     });
 

@@ -5,6 +5,7 @@ import {
     measureLine,
     metersBetween,
 } from "./polyline";
+import { addAltitude, NO_ELEVATION, skipClimb } from "./hike-elevation";
 import type { HikeTracking, LngLat, LocationFix } from "../types";
 
 /** Fixes less precise than this are left out, in meters. */
@@ -54,6 +55,7 @@ export const NO_TRACKING: HikeTracking = {
     track: [],
     trackTimes: [],
     segmentStarts: [],
+    elevation: NO_ELEVATION,
     lastFix: null,
     distanceM: 0,
     progressM: 0,
@@ -79,6 +81,7 @@ export function startStretch(tracking: HikeTracking): HikeTracking {
     return {
         ...tracking,
         lastFix: null,
+        elevation: skipClimb(tracking.elevation),
         segmentStarts:
             track.length === 0 || pending
                 ? segmentStarts
@@ -193,6 +196,13 @@ export function addFix(
             ? [...tracking.trackTimes, fix.timestamp]
             : tracking.trackTimes,
         segmentStarts,
+        elevation: addAltitude(
+            tracking.elevation,
+            fix.altitudeM,
+            tracking.lastFix
+                ? (fix.timestamp - tracking.lastFix.timestamp) / 1000
+                : 0,
+        ),
         lastFix: fix,
         distanceM: tracking.distanceM + (grows ? step : 0),
         progressM: onRoute
