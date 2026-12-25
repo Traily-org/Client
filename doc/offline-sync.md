@@ -10,7 +10,7 @@ Base `expo-sqlite` (`src/lib/db`, fichier `traily.db`). Une base impossible à o
 
 | Donnée | Table | Règle |
 | --- | --- | --- |
-| Rando en cours | `hike`, `hike_points` | Une par compte. Sauvegardée quand le sentier ou l'état change, à chaque nouveau point de la trace, et au moins toutes les 30 s pendant la marche. Après une fermeture de l'app, elle revient **en pause**, au temps de la dernière sauvegarde, et remplace un sentier choisi ou démarré avant la fin du chargement |
+| Rando en cours | `hike`, `hike_points`, `hike_fixes` | Une par compte. Sauvegardée quand le sentier ou l'état change, à chaque nouveau point de la trace, et au moins toutes les 30 s pendant la marche. Si l'app est fermée pendant la marche, les positions que le téléphone reçoit encore attendent dans `hike_fixes` et sont ajoutées à la trace à la réouverture, avec le même filtrage. La rando est alors toujours en cours si la dernière position a moins de 2 min. Sinon elle revient **en pause**, au temps de la dernière position ou de la dernière sauvegarde. Dans tous les cas, elle remplace un sentier choisi ou démarré avant la fin du chargement |
 | Sentiers choisis | `saved_trails` | Les 20 derniers, avec tracé, points d'intérêt et textes. Les photos ne sont pas téléchargées |
 | Envois en attente | `sync_actions` | Jusqu'à leur succès. Les fichiers des photos sont dans le dossier `photo-outbox/` |
 
@@ -80,4 +80,3 @@ L'identifiant d'une action est unique dans la file : la création et la fin d'un
 
 - Envoi quand l'app est fermée.
 - Sauvegarde des sentiers seulement consultés : à brancher sur `savedTrails.save` quand les sentiers viendront de l'API (TRA-82). Les sentiers fictifs actuels sont déjà dans l'app.
-- Positions enregistrées quand l'app est en arrière-plan (TRA-77).
