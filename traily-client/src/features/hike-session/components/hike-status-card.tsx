@@ -38,12 +38,16 @@ import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
+import { useLiveSpeed } from "../hooks/use-hike-location";
 import { useHikeProgress, useHikeSession } from "../hooks/use-hike-session";
+import { useSimulationScenario } from "../hooks/use-simulation-scenario";
 import {
+    formatAltitude,
     formatDirection,
     formatDistanceKm,
     formatDistanceM,
     formatElapsed,
+    formatSpeed,
 } from "../services/hike-metrics";
 import {
     clearHikeTrail,
@@ -54,6 +58,7 @@ import {
 } from "../services/hike-session";
 import { bearingBetween } from "../services/polyline";
 import type { HikeStatus, HikeTracking } from "../types";
+import { HikeLocationBanner } from "./hike-location-banner";
 
 const EXPANDED_WIDTH = 270;
 const COMPACT_HEIGHT = 40;
@@ -111,6 +116,8 @@ const RESIZE = LinearTransition.duration(RESIZE_MS).easing(EASE_OUT);
 export function HikeStatusCard() {
     const session = useHikeSession();
     const { elapsedMs, distanceKm, progressShare } = useHikeProgress(session);
+    const speedMps = useLiveSpeed(session);
+    const simulated = useSimulationScenario() !== "off";
     const router = useRouter();
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
@@ -229,6 +236,20 @@ export function HikeStatusCard() {
                                 )}
                             />
                         </View>
+                        {session.status !== "idle" && (
+                            <View style={styles.stats}>
+                                <Stat
+                                    label="Vitesse"
+                                    value={formatSpeed(speedMps)}
+                                />
+                                <Stat
+                                    label="Altitude"
+                                    value={formatAltitude(
+                                        session.tracking.altitudeM,
+                                    )}
+                                />
+                            </View>
+                        )}
 
                         <View
                             style={[
@@ -344,10 +365,11 @@ export function HikeStatusCard() {
                                 />
                             </>
                         )}
-                        {/* TODO(gps): drop once the fixes come from the GPS. */}
-                        <Text style={[styles.note, { color: inkMuted }]}>
-                            Position simulée, GPS à venir.
-                        </Text>
+                        {simulated && (
+                            <Text style={[styles.note, { color: inkMuted }]}>
+                                Position simulée.
+                            </Text>
+                        )}
                     </Animated.View>
                 ) : (
                     <View>
@@ -431,6 +453,7 @@ export function HikeStatusCard() {
                     </View>
                 )}
             </Animated.View>
+            <HikeLocationBanner />
             {offTrail && (
                 <OffTrailBanner
                     distance={offTrail}
