@@ -88,7 +88,7 @@ const HIKE: MapHike = {
     upcomingRoute: [[6.15, 45.85], TRAIL.route[1]],
     offTrail: false,
     rejoin: null,
-    track: [TRAIL.route[0]],
+    track: [[TRAIL.route[0]]],
     paused: false,
     following: true,
     onRail: true,

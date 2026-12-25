@@ -2,7 +2,7 @@ import { getDatabase } from "@/lib/db";
 
 import type { HikeSession } from "../types";
 import {
-    endHike,
+    discardHike,
     getHikeSession,
     restoreHike,
     subscribeHikeSession,
@@ -51,7 +51,7 @@ export function startHikePersistence(
     getStorage: () => Promise<HikeStorage | null> = openStorage,
 ): HikePersistence {
     // Someone else's hike, safe in the database under their account.
-    if (owner && owner.userId !== userId) endHike();
+    if (owner && owner.userId !== userId) discardHike();
     // The same account signed in again: its hike in memory is the latest.
     const kept =
         owner?.userId === userId &&

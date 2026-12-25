@@ -269,13 +269,13 @@ export function SettingsScreen() {
                     </ListSection>
                 )}
 
-                {/* Development builds only. TODO(gps): keep for the web and
-                    the simulators once the GPS (TRA-76) feeds the hike. */}
+                {/* Development builds only: walks a trail without going
+                    there, on the web and the simulators. */}
                 {__DEV__ && (
                     <ListSection title="Développement">
                         <ListChoiceRow
                             label="Parcours simulé"
-                            description="Comment la position simulée suit le sentier pendant une rando"
+                            description="Remplace le GPS du téléphone pendant une rando"
                             icon={{
                                 ios: "location.fill",
                                 material: "my_location",

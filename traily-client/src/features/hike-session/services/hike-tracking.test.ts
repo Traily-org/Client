@@ -4,6 +4,8 @@ import {
     isGlitch,
     NO_TRACKING,
     OFF_TRAIL_FIXES,
+    splitTrack,
+    startStretch,
 } from "./hike-tracking";
 import { offsetBy } from "./polyline";
 import type { HikeTracking, LngLat, LocationFix } from "../types";
@@ -142,5 +144,70 @@ describe("hike tracking", () => {
         ];
         const tracking = addFix(NO_TRACKING, fix(at(0), 0), loop);
         expect(tracking.progressM).toBeCloseTo(0, 0);
+    });
+
+    it("starts a new stretch after a pause, without counting the gap", () => {
+        const before = walk([at(0), at(30)]);
+        const resumed = startStretch(before);
+        const after = walk([at(330), at(360)], resumed, 600);
+        expect(after.segmentStarts).toEqual([2]);
+        expect(after.track).toHaveLength(4);
+        expect(after.distanceM).toBeCloseTo(60, 0);
+        expect(splitTrack(after)).toEqual([
+            after.track.slice(0, 2),
+            after.track.slice(2),
+        ]);
+    });
+
+    it("records where the walker resumes, even without having moved", () => {
+        const after = walk([at(1)], startStretch(walk([at(0)])), 600);
+        expect(after.track).toHaveLength(2);
+        expect(after.distanceM).toBe(0);
+    });
+
+    it("starts a single stretch for pauses in a row, none before a track", () => {
+        expect(startStretch(NO_TRACKING).segmentStarts).toEqual([]);
+        const twice = startStretch(startStretch(walk([at(0)])));
+        expect(twice.segmentStarts).toEqual([1]);
+        expect(splitTrack(NO_TRACKING)).toEqual([]);
+    });
+
+    it("doesn't take the way across a pause as the direction of travel", () => {
+        const east = walk([at(100, 100), at(100, 120), at(100, 140)]);
+        const after = walk([at(400, 100)], startStretch(east), 600);
+        expect(after.heading).toBe(east.heading);
+    });
+
+    it("tells the speed and altitude of the last fix kept", () => {
+        const first = addFix(
+            NO_TRACKING,
+            { ...fix(at(0), 0), speedMps: 1.2, altitudeM: 1000 },
+            ROUTE,
+        );
+        expect(first).toMatchObject({ speedMps: 1.2, altitudeM: 1000 });
+        const glitch = addFix(
+            first,
+            { ...fix(at(900), 1), speedMps: 90, altitudeM: 5 },
+            ROUTE,
+        );
+        expect(glitch).toMatchObject({ speedMps: 1.2, altitudeM: 1000 });
+    });
+
+    it("smooths the altitude, and keeps it when a fix has none", () => {
+        const first = addFix(
+            NO_TRACKING,
+            { ...fix(at(0), 0), altitudeM: 1000 },
+            ROUTE,
+        );
+        const jumpy = addFix(
+            first,
+            { ...fix(at(1), 1), altitudeM: 1010 },
+            ROUTE,
+        );
+        expect(jumpy.altitudeM).toBeGreaterThan(1000);
+        expect(jumpy.altitudeM).toBeLessThan(1005);
+        const without = addFix(jumpy, fix(at(2), 2), ROUTE);
+        expect(without.altitudeM).toBe(jumpy.altitudeM);
+        expect(without.speedMps).toBeNull();
     });
 });

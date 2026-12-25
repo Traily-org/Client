@@ -1,6 +1,12 @@
-import type { HikeSession, HikeTrail, LngLat, LocationFix } from "../types";
+import type {
+    FinishedHike,
+    HikeSession,
+    HikeTrail,
+    LngLat,
+    LocationFix,
+} from "../types";
 import { getElapsedMs } from "./hike-metrics";
-import { addFix, NO_TRACKING } from "./hike-tracking";
+import { addFix, NO_TRACKING, startStretch } from "./hike-tracking";
 
 // Current hike, shared by the map overlay and the hike controls. Saved on the
 // phone as it goes by hike-persistence, which brings it back at launch.
@@ -14,6 +20,8 @@ const IDLE: HikeSession = {
 };
 
 let session = IDLE;
+/** The last hike ended, in memory until the next one starts. */
+let finished: FinishedHike | null = null;
 const listeners = new Set<() => void>();
 
 function update(next: HikeSession) {
@@ -47,6 +55,7 @@ export function clearHikeTrail() {
 /** Starts the hike on the picked trail. Ignored without one. */
 export function startHike(now = Date.now()) {
     if (session.status !== "idle" || !session.trail) return;
+    finished = null;
     update({
         ...session,
         status: "running",
@@ -91,11 +100,37 @@ export function pauseHike(now = Date.now()) {
 
 export function resumeHike(now = Date.now()) {
     if (session.status !== "paused") return;
-    update({ ...session, status: "running", runningSince: now });
+    update({
+        ...session,
+        status: "running",
+        runningSince: now,
+        tracking: startStretch(session.tracking),
+    });
 }
 
-/** Ends the hike and forgets its trail. */
-export function endHike() {
+/**
+ * Ends the hike and drops its trail. What was recorded stays available from
+ * `getFinishedHike`, for the summary.
+ */
+export function endHike(now = Date.now()) {
+    if (session.status !== "idle" && session.trail) {
+        finished = {
+            trail: session.trail,
+            durationMs: getElapsedMs(session, now),
+            tracking: session.tracking,
+        };
+    }
+    update(IDLE);
+}
+
+/** The hike that just ended, null before one or once the next one starts. */
+export function getFinishedHike(): FinishedHike | null {
+    return finished;
+}
+
+/** Forgets the hike, finished or not: it isn't this account's. */
+export function discardHike() {
+    finished = null;
     update(IDLE);
 }
 
