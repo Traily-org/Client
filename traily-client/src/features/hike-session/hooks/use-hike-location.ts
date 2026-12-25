@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
+import { useBatterySaver } from "@/hooks/use-battery-saver";
+
 import { useSimulatedLocation } from "./use-simulated-location";
 import { useSimulationScenario } from "./use-simulation-scenario";
 import {
@@ -44,6 +46,12 @@ export function useHikeLocation(
     const start = useEffectEvent(() => {
         if (route) hikeLocation.start(route);
     });
+
+    // Before the start, which uses it.
+    const batterySaver = useBatterySaver();
+    useEffect(() => {
+        hikeLocation.setBatterySaver(batterySaver);
+    }, [batterySaver]);
 
     useEffect(() => {
         if (!recording) return;

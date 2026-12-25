@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 
 import type { LocationFix } from "../types";
+import { SAMPLING } from "./gps-sampling";
 import { phoneLocation, toLocationFix } from "./location-source";
 
 const mocked = jest.mocked(Location);
@@ -69,9 +70,13 @@ describe("phone location watch", () => {
         mocked.watchPositionAsync.mockResolvedValue({ remove });
         const fixes: LocationFix[] = [];
         const onError = jest.fn();
-        const watch = await phoneLocation.watch((fix) => {
-            fixes.push(fix);
-        }, onError);
+        const watch = await phoneLocation.watch(
+            (fix) => {
+                fixes.push(fix);
+            },
+            onError,
+            SAMPLING.normal.walking,
+        );
 
         const [, onLocation, onLocationError] =
             mocked.watchPositionAsync.mock.calls[0];

@@ -1,15 +1,17 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
-import { PermissionsAndroid, Platform } from "react-native";
+import { AppState, PermissionsAndroid, Platform } from "react-native";
 
 import { getDatabase } from "@/lib/db";
 import { mapOverlayColors } from "@/constants/theme-colors";
 
 import type { LocationFix } from "../types";
+import { BACKGROUND_BATCH_MS, type Sampling } from "./gps-sampling";
 import { createHikeStorage } from "./hike-storage";
 import {
     type LocationSource,
     phoneLocation,
+    toAccuracy,
     toLocationFix,
 } from "./location-source";
 
@@ -17,9 +19,9 @@ import {
 export const TRACKING_TASK = "traily-hike-tracking";
 
 const TRACKING_OPTIONS: Location.LocationTaskOptions = {
-    accuracy: Location.Accuracy.Highest,
-    timeInterval: 1000,
+    // Even without moving: a silent GPS looks like a lost signal.
     distanceInterval: 0,
+    deferredUpdatesInterval: BACKGROUND_BATCH_MS,
     activityType: Location.ActivityType.Fitness,
     // iOS would stop at a long break, and not start again by itself.
     pausesUpdatesAutomatically: false,
@@ -62,6 +64,23 @@ function inTurn(change: () => Promise<void>): Promise<void> {
 
 function log(message: string, error: unknown) {
     if (__DEV__) console.log(`[hike] ${message}: ${String(error)}`);
+}
+
+/**
+ * Starts the task, or changes the options of the running one in place: the
+ * phone keeps its notification and the fixes it hasn't given yet.
+ */
+function turnOn(sampling: Sampling): Promise<void> {
+    return Location.startLocationUpdatesAsync(TRACKING_TASK, {
+        ...TRACKING_OPTIONS,
+        accuracy: toAccuracy(sampling),
+        timeInterval: sampling.intervalMs,
+    });
+}
+
+/** Android refuses to change the task unless the app is on screen. */
+function canAdapt(): boolean {
+    return Platform.OS !== "android" || AppState.currentState === "active";
 }
 
 /** Turns the GPS off, unless a watch took over meanwhile. */
@@ -137,27 +156,37 @@ export const backgroundLocation: LocationSource = {
         if (prompt && access === "granted") await askForNotification();
         return access;
     },
-    async watch(onFix, onError) {
-        if (Platform.OS === "web") return phoneLocation.watch(onFix, onError);
+    async watch(onFix, onError, sampling) {
+        if (Platform.OS === "web") {
+            return phoneLocation.watch(onFix, onError, sampling);
+        }
         listener = onFix;
         function release() {
             if (listener === onFix) listener = null;
         }
         try {
-            await inTurn(() =>
-                Location.startLocationUpdatesAsync(
-                    TRACKING_TASK,
-                    TRACKING_OPTIONS,
-                ),
-            );
+            await inTurn(() => turnOn(sampling));
         } catch (error) {
             log("no recording in background", error);
             release();
-            return phoneLocation.watch(onFix, onError);
+            return phoneLocation.watch(onFix, onError, sampling);
         }
+        let applied = sampling;
         return {
             background: true,
             leave: release,
+            adapt: (next) =>
+                inTurn(async () => {
+                    // Stopped or replaced meanwhile: must not turn it on.
+                    if (listener !== onFix) return;
+                    if (next === applied || !canAdapt()) return;
+                    try {
+                        await turnOn(next);
+                        applied = next;
+                    } catch (error) {
+                        log("sampling not changed", error);
+                    }
+                }),
             stop() {
                 release();
                 return turnOff();

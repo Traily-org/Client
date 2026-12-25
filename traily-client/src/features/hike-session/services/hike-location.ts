@@ -2,6 +2,7 @@ import type { LngLat, LocationFix } from "../types";
 import { recordFix } from "./hike-session";
 import { MAX_ACCURACY_M } from "./hike-tracking";
 import { backgroundLocation } from "./background-location";
+import { createPaceMeter, SAMPLING, type Sampling } from "./gps-sampling";
 import type {
     LocationAccess,
     LocationSource,
@@ -47,8 +48,15 @@ export function createHikeLocation(
     /** Bumped at each start and stop: what an older run gives is ignored. */
     let run = 0;
     let watch: LocationWatch | null = null;
+    let meter = createPaceMeter();
+    let batterySaver = false;
     let signalTimer: ReturnType<typeof setTimeout> | undefined;
     const listeners = new Set<() => void>();
+
+    /** What to ask of the GPS now. */
+    function sampling(): Sampling {
+        return SAMPLING[batterySaver ? "saver" : "normal"][meter.getPace()];
+    }
 
     function notify() {
         listeners.forEach((listener) => listener());
@@ -100,6 +108,7 @@ export function createHikeLocation(
             setStatus("searching");
             waitForSignal(current);
             let first = true;
+            meter = createPaceMeter();
             const opened = await source.watch(
                 (fix) => {
                     if (run !== current) return;
@@ -110,6 +119,8 @@ export function createHikeLocation(
                     first = false;
                     if (stale) return;
                     record(fix, route);
+                    meter.add(fix);
+                    void watch?.adapt?.(sampling());
                     if (fix.accuracyM > MAX_ACCURACY_M) return;
                     setStatus("tracking");
                     waitForSignal(current);
@@ -117,6 +128,7 @@ export function createHikeLocation(
                 () => {
                     if (run === current) close("failed");
                 },
+                sampling(),
             );
             if (run !== current) {
                 void opened.stop();
@@ -148,6 +160,11 @@ export function createHikeLocation(
         /** Route the next fixes are matched against. */
         setRoute(nextRoute: LngLat[]) {
             route = nextRoute;
+        },
+        /** Spares the battery, for a slightly less precise track. */
+        setBatterySaver(on: boolean) {
+            batterySaver = on;
+            void watch?.adapt?.(sampling());
         },
         stop: () => close("off"),
         /** The screens go, not the hike: lets the phone go on recording it. */

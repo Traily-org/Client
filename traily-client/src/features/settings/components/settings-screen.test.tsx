@@ -150,6 +150,13 @@ describe("SettingsScreen", () => {
         ]);
     });
 
+    it("tells that the battery saver also spares the GPS", async () => {
+        await renderSettings();
+        expect(screen.getByText(/GPS moins précis/)).toBeTruthy();
+        choose("Économie de batterie", "Activée");
+        expect(radio("Économie de batterie", "Activée", true)).toBeTruthy();
+    });
+
     it("leads to the battery settings of an Android phone", async () => {
         const openSettings = jest
             .spyOn(Linking, "openSettings")

@@ -1,5 +1,7 @@
 import type { LngLat, LocationFix } from "../types";
+import type { Sampling } from "./gps-sampling";
 import { createHikeLocation, SIGNAL_LOST_MS } from "./hike-location";
+import { SAMPLING } from "./gps-sampling";
 import type { LocationAccess, LocationWatch } from "./location-source";
 
 const ROUTE: LngLat[] = [
@@ -22,6 +24,7 @@ function createPhone(access: LocationAccess = "granted", background = true) {
         onFix: (fix: LocationFix) => void;
         onError: () => void;
         stop: jest.Mock;
+        adapt: jest.Mock;
     }[] = [];
     return {
         access,
@@ -30,10 +33,15 @@ function createPhone(access: LocationAccess = "granted", background = true) {
             return this.access;
         }),
         watch: jest.fn(
-            async (onFix: (fix: LocationFix) => void, onError: () => void) => {
+            async (
+                onFix: (fix: LocationFix) => void,
+                onError: () => void,
+                _sampling: Sampling,
+            ) => {
                 const stop = jest.fn();
-                watches.push({ onFix, onError, stop });
-                return { stop, background };
+                const adapt = jest.fn();
+                watches.push({ onFix, onError, stop, adapt });
+                return { stop, background, adapt };
             },
         ),
     };
@@ -63,6 +71,36 @@ describe("hike location", () => {
         phone.watches[0].onFix(first);
         expect(record).toHaveBeenCalledWith(first, ROUTE);
         expect(location.getStatus()).toBe("tracking");
+    });
+
+    /** A minute of fixes without moving. */
+    async function rest(phone: ReturnType<typeof createPhone>) {
+        for (let second = 0; second < 60; second++) {
+            await jest.advanceTimersByTimeAsync(1000);
+            phone.watches[0].onFix(fix({ speedMps: 0 }));
+        }
+    }
+
+    it("asks for fewer fixes once the walker rests", async () => {
+        const { phone } = await start();
+        expect(phone.watch.mock.calls[0]).toContain(SAMPLING.normal.walking);
+        const { adapt } = phone.watches[0];
+        phone.watches[0].onFix(fix({ speedMps: 1.3 }));
+        expect(adapt).toHaveBeenLastCalledWith(SAMPLING.normal.walking);
+        await rest(phone);
+        expect(adapt).toHaveBeenLastCalledWith(SAMPLING.normal.still);
+    });
+
+    it("applies the battery saver at once to the hike in progress", async () => {
+        const { phone, location } = await start();
+        location.setBatterySaver(true);
+        expect(phone.watches[0].adapt).toHaveBeenLastCalledWith(
+            SAMPLING.saver.walking,
+        );
+        location.stop();
+        location.start(ROUTE);
+        await settle();
+        expect(phone.watch.mock.calls[1]).toContain(SAMPLING.saver.walking);
     });
 
     it("matches the fixes against the latest route", async () => {

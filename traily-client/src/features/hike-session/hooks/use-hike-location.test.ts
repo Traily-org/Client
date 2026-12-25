@@ -2,7 +2,10 @@ import { act, renderHook } from "@testing-library/react-native";
 import * as Location from "expo-location";
 import { AppState, type AppStateStatus } from "react-native";
 
+import { setBatterySaverPreference } from "@/hooks/use-battery-saver";
+
 import { handleTrackingTask } from "../services/background-location";
+import { SAMPLING } from "../services/gps-sampling";
 import { hikeLocation } from "../services/hike-location";
 import {
     endHike,
@@ -113,6 +116,25 @@ describe("useHikeLocation", () => {
         await flush();
         expect(stopGps).toHaveBeenCalledTimes(2);
         expect(hikeLocation.getStatus()).toBe("off");
+    });
+
+    it("follows the battery saver of the settings", async () => {
+        renderLocation();
+        act(() => startHike());
+        await flush();
+        const intervals = () =>
+            mocked.startLocationUpdatesAsync.mock.calls.map(
+                ([, options]) => options?.timeInterval,
+            );
+        act(() => setBatterySaverPreference("on"));
+        await flush();
+        act(() => setBatterySaverPreference("off"));
+        await flush();
+        expect(intervals()).toEqual([
+            SAMPLING.normal.walking.intervalMs,
+            SAMPLING.saver.walking.intervalMs,
+            SAMPLING.normal.walking.intervalMs,
+        ]);
     });
 
     it("stops the GPS when the map goes away", async () => {

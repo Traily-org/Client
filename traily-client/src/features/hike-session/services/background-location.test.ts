@@ -1,6 +1,6 @@
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
-import { PermissionsAndroid, Platform } from "react-native";
+import { AppState, PermissionsAndroid, Platform } from "react-native";
 
 import appConfig from "../../../../app.json";
 import type { LocationFix } from "../types";
@@ -10,6 +10,7 @@ import {
     setFixInbox,
     TRACKING_TASK,
 } from "./background-location";
+import { BACKGROUND_BATCH_MS, SAMPLING } from "./gps-sampling";
 
 const location = jest.mocked(Location);
 const defineTask = jest.mocked(TaskManager.defineTask);
@@ -35,6 +36,9 @@ function position(timestamp: number): Location.LocationObject {
         timestamp,
     };
 }
+
+const watchWith = (onFix: (fix: LocationFix) => void) =>
+    backgroundLocation.watch(onFix, jest.fn(), SAMPLING.normal.walking);
 
 const receive = (...timestamps: number[]) =>
     handleTrackingTask({
@@ -73,6 +77,7 @@ describe("background location", () => {
         const watch = await backgroundLocation.watch(
             (fix) => fixes.push(fix.timestamp),
             jest.fn(),
+            SAMPLING.normal.walking,
         );
         expect(watch.background).toBe(true);
         const [task, options] =
@@ -99,7 +104,7 @@ describe("background location", () => {
 
     it("leaves the GPS on for an app that closes", async () => {
         const onFix = jest.fn();
-        const watch = await backgroundLocation.watch(onFix, jest.fn());
+        const watch = await watchWith(onFix);
         watch.leave?.();
         await receive(1);
         expect(onFix).not.toHaveBeenCalled();
@@ -139,9 +144,9 @@ describe("background location", () => {
     });
 
     it("doesn't let an older watch turn off the one that replaced it", async () => {
-        const first = await backgroundLocation.watch(jest.fn(), jest.fn());
+        const first = await watchWith(jest.fn());
         const onFix = jest.fn();
-        const second = await backgroundLocation.watch(onFix, jest.fn());
+        const second = await watchWith(onFix);
         await first.stop();
         expect(location.stopLocationUpdatesAsync).not.toHaveBeenCalled();
         await receive(1);
@@ -152,7 +157,7 @@ describe("background location", () => {
 
     it("has nothing to turn off once the phone did it", async () => {
         location.hasStartedLocationUpdatesAsync.mockResolvedValue(false);
-        const watch = await backgroundLocation.watch(jest.fn(), jest.fn());
+        const watch = await watchWith(jest.fn());
         await watch.stop();
         expect(location.stopLocationUpdatesAsync).not.toHaveBeenCalled();
     });
@@ -163,12 +168,93 @@ describe("background location", () => {
             new Error("not allowed"),
         );
         const onFix = jest.fn();
-        const watch = await backgroundLocation.watch(onFix, jest.fn());
+        const watch = await watchWith(onFix);
         expect(watch.background).toBe(false);
         location.watchPositionAsync.mock.calls[0][1](position(1));
         expect(onFix).toHaveBeenCalledTimes(1);
         await watch.stop();
         expect(log).toHaveBeenCalled();
+    });
+
+    describe("adapting the sampling", () => {
+        const { OS } = Platform;
+        const { currentState } = AppState;
+        const calls = () => location.startLocationUpdatesAsync.mock.calls;
+        function setPhone(os: string, state: typeof currentState) {
+            Object.defineProperty(Platform, "OS", {
+                value: os,
+                configurable: true,
+            });
+            AppState.currentState = state;
+        }
+        afterEach(() => setPhone(OS, currentState));
+
+        it("changes the options of the running task, once", async () => {
+            setPhone("android", "active");
+            const watch = await watchWith(jest.fn());
+            expect(calls()[0][1]).toMatchObject({
+                accuracy: Location.Accuracy.Highest,
+                timeInterval: SAMPLING.normal.walking.intervalMs,
+                deferredUpdatesInterval: BACKGROUND_BATCH_MS,
+            });
+            await watch.adapt?.(SAMPLING.normal.walking);
+            expect(calls()).toHaveLength(1);
+
+            await watch.adapt?.(SAMPLING.saver.still);
+            await watch.adapt?.(SAMPLING.saver.still);
+            expect(calls()).toHaveLength(2);
+            expect(calls()[1][0]).toBe(TRACKING_TASK);
+            expect(calls()[1][1]).toMatchObject({
+                accuracy: Location.Accuracy.High,
+                timeInterval: SAMPLING.saver.still.intervalMs,
+                // Left out, Android would end the notification.
+                foregroundService: { notificationTitle: "Randonnée en cours" },
+            });
+            expect(location.stopLocationUpdatesAsync).not.toHaveBeenCalled();
+        });
+
+        it("waits for the app to be back on screen on Android", async () => {
+            setPhone("android", "active");
+            const watch = await watchWith(jest.fn());
+            setPhone("android", "background");
+            await watch.adapt?.(SAMPLING.normal.still);
+            expect(calls()).toHaveLength(1);
+            setPhone("android", "active");
+            await watch.adapt?.(SAMPLING.normal.still);
+            expect(calls()).toHaveLength(2);
+        });
+
+        it("adapts with the screen locked on iOS", async () => {
+            setPhone("ios", "background");
+            const watch = await watchWith(jest.fn());
+            await watch.adapt?.(SAMPLING.normal.still);
+            expect(calls()).toHaveLength(2);
+        });
+
+        it("keeps recording as before when the phone refuses", async () => {
+            const log = jest.spyOn(console, "log").mockImplementation(() => {});
+            setPhone("ios", "active");
+            const onFix = jest.fn();
+            const watch = await watchWith(onFix);
+            location.startLocationUpdatesAsync.mockRejectedValueOnce(
+                new Error("not allowed"),
+            );
+            await watch.adapt?.(SAMPLING.normal.still);
+            await receive(1);
+            expect(onFix).toHaveBeenCalled();
+            // Tried again with the next fix.
+            await watch.adapt?.(SAMPLING.normal.still);
+            expect(calls()).toHaveLength(3);
+            expect(log).toHaveBeenCalled();
+        });
+
+        it("doesn't turn the GPS on again once stopped", async () => {
+            setPhone("ios", "active");
+            const watch = await watchWith(jest.fn());
+            await watch.stop();
+            await watch.adapt?.(SAMPLING.normal.still);
+            expect(calls()).toHaveLength(1);
+        });
     });
 
     describe("notification permission", () => {
@@ -224,7 +310,7 @@ describe("background location", () => {
 
         it("uses the browser's location on the web", async () => {
             setPlatform("web", 0);
-            const watch = await backgroundLocation.watch(jest.fn(), jest.fn());
+            const watch = await watchWith(jest.fn());
             expect(watch.background).toBe(false);
             expect(location.startLocationUpdatesAsync).not.toHaveBeenCalled();
         });

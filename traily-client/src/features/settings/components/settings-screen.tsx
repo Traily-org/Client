@@ -205,17 +205,6 @@ export function SettingsScreen() {
                         onValueChange={setMapThreeD}
                         disabled={savingBattery}
                     />
-                    <ListChoiceRow
-                        label="Économie de batterie"
-                        description="Carte plus sobre : fond Relief en 2D, moins d’images par seconde, vue moins inclinée. Auto suit le mode économie d’énergie du téléphone."
-                        icon={{
-                            ios: "battery.25percent",
-                            material: "battery_saver",
-                        }}
-                        options={BATTERY_SAVER_OPTIONS}
-                        value={batterySaver}
-                        onChange={setBatterySaverPreference}
-                    />
                     {/* Bonus feature 11.2 (TRA-75). */}
                     <ListSwitchRow
                         label="Afficher le compagnon"
@@ -269,8 +258,19 @@ export function SettingsScreen() {
                     </ListSection>
                 )}
 
-                {Platform.OS === "android" && (
-                    <ListSection title="Randonnée">
+                <ListSection title="Batterie">
+                    <ListChoiceRow
+                        label="Économie de batterie"
+                        description="Carte plus sobre (Relief en 2D, moins animée) et GPS moins précis : ta trace a un peu moins de détails. Auto suit le mode économie d’énergie du téléphone."
+                        icon={{
+                            ios: "battery.25percent",
+                            material: "battery_saver",
+                        }}
+                        options={BATTERY_SAVER_OPTIONS}
+                        value={batterySaver}
+                        onChange={setBatterySaverPreference}
+                    />
+                    {Platform.OS === "android" && (
                         <ListRow
                             label="Enregistrement écran verrouillé"
                             description="Si ta trace s’interrompt, retire Traily des économies de batterie du téléphone"
@@ -281,8 +281,8 @@ export function SettingsScreen() {
                             showChevron
                             onPress={() => void Linking.openSettings()}
                         />
-                    </ListSection>
-                )}
+                    )}
+                </ListSection>
 
                 {/* Development builds only: walks a trail without going
                     there, on the web and the simulators. */}

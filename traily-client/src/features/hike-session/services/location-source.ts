@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 
 import type { LocationFix } from "../types";
+import type { Sampling } from "./gps-sampling";
 
 /** Whether the app may read the precise position, and why not. */
 export type LocationAccess =
@@ -23,6 +24,12 @@ export interface LocationWatch {
      * it, the source can only stop.
      */
     leave?(): void;
+    /**
+     * Changes how often and how precisely the phone locates, without a gap.
+     * Meant to be called at each fix: does nothing when already so, and tries
+     * again when it couldn't.
+     */
+    adapt?(sampling: Sampling): Promise<void>;
 }
 
 /** Where the positions of a hike come from. */
@@ -33,11 +40,13 @@ export interface LocationSource {
     watch(
         onFix: (fix: LocationFix) => void,
         onError: () => void,
+        sampling: Sampling,
     ): Promise<LocationWatch>;
 }
 
-/** A fix a second while walking (Android; iOS decides by itself). */
-const WATCH_INTERVAL_MS = 1000;
+export function toAccuracy({ precise }: Sampling): Location.Accuracy {
+    return precise ? Location.Accuracy.Highest : Location.Accuracy.High;
+}
 
 export function toLocationFix({
     coords,
@@ -60,7 +69,10 @@ export function toLocationFix({
     };
 }
 
-/** The phone's GPS, while the app is on screen. */
+/**
+ * The phone's GPS, while the app is on screen. Keeps the sampling it started
+ * with: only used where the background one is refused.
+ */
 export const phoneLocation: LocationSource = {
     async getAccess(prompt) {
         const permission = prompt
@@ -79,11 +91,11 @@ export const phoneLocation: LocationSource = {
             ? "granted"
             : "disabled";
     },
-    async watch(onFix, onError) {
+    async watch(onFix, onError, sampling) {
         const subscription = await Location.watchPositionAsync(
             {
-                accuracy: Location.Accuracy.Highest,
-                timeInterval: WATCH_INTERVAL_MS,
+                accuracy: toAccuracy(sampling),
+                timeInterval: sampling.intervalMs,
                 distanceInterval: 0,
             },
             (location) => onFix(toLocationFix(location)),
