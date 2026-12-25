@@ -2,6 +2,7 @@ import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import { PermissionsAndroid, Platform } from "react-native";
 
+import appConfig from "../../../../app.json";
 import type { LocationFix } from "../types";
 import {
     backgroundLocation,
@@ -58,6 +59,14 @@ describe("background location", () => {
         location.hasStartedLocationUpdatesAsync.mockResolvedValue(true);
     });
     afterEach(() => jest.restoreAllMocks());
+
+    // Android closes the app at the first fix without it: `expo-task-manager`
+    // schedules jobs that outlive a restart, but doesn't ask for it itself.
+    it("has the Android permission its jobs need", () => {
+        expect(appConfig.expo.android.permissions).toContain(
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+        );
+    });
 
     it("keeps recording with a notification, in one stream of fixes", async () => {
         const fixes: number[] = [];

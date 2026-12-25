@@ -14,7 +14,10 @@
         },
         "android": {
             "package": "com.traily.app",
-            "permissions": ["android.permission.POST_NOTIFICATIONS"],
+            "permissions": [
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED"
+            ],
             "predictiveBackGestureEnabled": false
         },
         "web": {
