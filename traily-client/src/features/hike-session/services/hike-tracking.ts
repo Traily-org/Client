@@ -5,6 +5,7 @@ import {
     measureLine,
     metersBetween,
 } from "./polyline";
+import { addAltitude, NO_ELEVATION, skipClimb } from "./hike-elevation";
 import type { HikeTracking, LngLat, LocationFix } from "../types";
 
 /** Fixes less precise than this are left out, in meters. */
@@ -44,9 +45,17 @@ const HEADING_MIN_M = 8;
  */
 export const TRACK_MIN_STEP_M = 5;
 
+/**
+ * Share of each new altitude in the one shown: the GPS is several times less
+ * precise in height than on the ground, and jumps by meters at rest.
+ */
+const ALTITUDE_SMOOTHING = 0.3;
+
 export const NO_TRACKING: HikeTracking = {
     track: [],
     trackTimes: [],
+    segmentStarts: [],
+    elevation: NO_ELEVATION,
     lastFix: null,
     distanceM: 0,
     progressM: 0,
@@ -58,7 +67,46 @@ export const NO_TRACKING: HikeTracking = {
     streak: 0,
     position: null,
     heading: 0,
+    altitudeM: null,
+    speedMps: null,
 };
+
+/**
+ * Starts a new stretch of the track, when the hike resumes: the next fix is
+ * recorded wherever it is, without counting the way made during the pause.
+ */
+export function startStretch(tracking: HikeTracking): HikeTracking {
+    const { track, segmentStarts } = tracking;
+    const pending = segmentStarts[segmentStarts.length - 1] === track.length;
+    return {
+        ...tracking,
+        lastFix: null,
+        elevation: skipClimb(tracking.elevation),
+        segmentStarts:
+            track.length === 0 || pending
+                ? segmentStarts
+                : [...segmentStarts, track.length],
+    };
+}
+
+/** The track cut at each pause, without empty stretches. */
+export function splitTrack({
+    track,
+    segmentStarts,
+}: Pick<HikeTracking, "track" | "segmentStarts">): LngLat[][] {
+    return [0, ...segmentStarts]
+        .map((start, i) => track.slice(start, segmentStarts[i]))
+        .filter((stretch) => stretch.length > 0);
+}
+
+function smoothAltitude(
+    current: number | null,
+    next: number | null | undefined,
+): number | null {
+    if (next == null) return current;
+    if (current === null) return next;
+    return current + ALTITUDE_SMOOTHING * (next - current);
+}
 
 /** True when the fix is too imprecise, or too far to have been walked. */
 export function isGlitch(fix: LocationFix, last: LocationFix | null): boolean {
@@ -71,9 +119,16 @@ export function isGlitch(fix: LocationFix, last: LocationFix | null): boolean {
     return metersBetween(last.lngLat, fix.lngLat) > reach;
 }
 
-/** Direction of travel over the last meters of the track, if long enough. */
-function movingHeading(track: LngLat[], position: LngLat): number | null {
-    for (let i = track.length - 1; i >= 0; i--) {
+/**
+ * Direction of travel over the last meters of the track, from the point
+ * `from` on, if long enough.
+ */
+function movingHeading(
+    track: LngLat[],
+    position: LngLat,
+    from: number,
+): number | null {
+    for (let i = track.length - 1; i >= from; i--) {
         if (metersBetween(track[i], position) >= HEADING_MIN_M) {
             return bearingBetween(track[i], position);
         }
@@ -111,7 +166,9 @@ export function addFix(
     }
     const onRoute = !offTrail && match.distance <= OFF_TRAIL_M;
 
-    const moving = movingHeading(tracking.track, fix.lngLat);
+    const { segmentStarts } = tracking;
+    const stretchStart = segmentStarts[segmentStarts.length - 1] ?? 0;
+    const moving = movingHeading(tracking.track, fix.lngLat, stretchStart);
     let heading: number;
     if (onRoute) {
         // The route's direction is steadier than the GPS's, turned around
@@ -125,7 +182,11 @@ export function addFix(
 
     // The track only grows once the walker moved past the GPS noise:
     // adding every fix would count the noise as distance walked.
-    const lastPoint = tracking.track[tracking.track.length - 1];
+    // The first point of a stretch is always recorded.
+    const lastPoint =
+        tracking.track.length > stretchStart
+            ? tracking.track[tracking.track.length - 1]
+            : undefined;
     const step = lastPoint ? metersBetween(lastPoint, fix.lngLat) : 0;
     const grows = !lastPoint || step >= TRACK_MIN_STEP_M;
 
@@ -134,6 +195,14 @@ export function addFix(
         trackTimes: grows
             ? [...tracking.trackTimes, fix.timestamp]
             : tracking.trackTimes,
+        segmentStarts,
+        elevation: addAltitude(
+            tracking.elevation,
+            fix.altitudeM,
+            tracking.lastFix
+                ? (fix.timestamp - tracking.lastFix.timestamp) / 1000
+                : 0,
+        ),
         lastFix: fix,
         distanceM: tracking.distanceM + (grows ? step : 0),
         progressM: onRoute
@@ -152,5 +221,7 @@ export function addFix(
         // aside, where the GPS put them.
         position: onRoute ? match.point : fix.lngLat,
         heading,
+        altitudeM: smoothAltitude(tracking.altitudeM, fix.altitudeM),
+        speedMps: fix.speedMps ?? null,
     };
 }

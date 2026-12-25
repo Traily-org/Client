@@ -3,7 +3,7 @@ import { useLayoutEffect } from "react";
 
 import { HeaderCloseButton } from "@/components/header-close-button";
 import { AUTH_REQUIRED } from "@/constants/config";
-import { startHikePersistence } from "@/features/hike-session";
+import { startHikePersistence, useHikeSync } from "@/features/hike-session";
 import { usePhotoSync } from "@/features/photo-outbox";
 import { savedTrails, SHEET_TOP_RADIUS } from "@/features/trails";
 import { useSyncTriggers } from "@/lib/sync";
@@ -36,7 +36,9 @@ function useOfflineData(userId: string | null) {
 export default function AppLayout() {
     const userId = useSessionStore((s) => s.user?.id ?? null);
     useOfflineData(userId);
-    // Before the triggers: the queue must know how to send the photos.
+    // Before the triggers: the queue must know how to send each action. The
+    // hikes first: their photos refer to them.
+    useHikeSync(userId);
     usePhotoSync(userId);
     useSyncTriggers(userId);
 
@@ -79,7 +81,14 @@ export default function AppLayout() {
             {/* No swipe-to-dismiss: the hike is not saved yet. */}
             <Stack.Screen
                 name="hike-summary"
-                options={{ presentation: "modal", gestureEnabled: false }}
+                options={{
+                    title: "Fin de rando",
+                    presentation: "modal",
+                    gestureEnabled: false,
+                    headerBackVisible: false,
+                    // The web header ignores headerBackVisible.
+                    headerLeft: () => null,
+                }}
             />
             <Stack.Screen
                 name="settings/index"

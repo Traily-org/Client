@@ -14,6 +14,7 @@ import {
     selectHikeTrail,
     useHikeMap,
     useHikeSession,
+    useOpenHikeSummary,
 } from "@/features/hike-session";
 import {
     MapControls,
@@ -62,7 +63,7 @@ export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
 // moved by hand (a button recenters it); the compass turns it north up or
 // back to the way ahead (north up only, outside a running hike); on pause it
 // shows the whole trail,
-// and the trail walked once the hike ends. On the Mapbox view, dragging moves
+// and the summary opens over it once the hike ends. On the Mapbox view, dragging moves
 // the camera on the trail's magnetic rail; dragged off it, the map is free
 // until a second button puts it back on the rail. A trail picked whose map
 // isn't on the device yet comes with the offer to download it for offline
@@ -75,6 +76,7 @@ export default function MapScreen() {
         selectedTrailId: hike.trail?.id,
     });
     const hikeMap = useHikeMap(mapTrails.selectedRoute);
+    useOpenHikeSummary();
     const cornerButtonSize = useCornerButtonSize();
     // The map's bearing, which turns the compass needle.
     const mapBearing = useSharedValue(0);

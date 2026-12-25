@@ -21,6 +21,9 @@ function hike(
     changes: Partial<HikeSession> = {},
 ): HikeSession {
     return {
+        id: "7b0c5a52-6a53-4b8e-9b59-0d5c5a0c1f11",
+        startedAt: 0,
+        endedAt: null,
         trail: TRAIL,
         status: "running",
         elapsedBeforeMs: 0,
@@ -92,6 +95,19 @@ describe("hike storage", () => {
         jest.setSystemTime(180 * MINUTE);
 
         expect(await storage.load("user-a")).toEqual(paused);
+    });
+
+    it("keeps an ended hike until its summary is closed", async () => {
+        const ended = hike([A, B], {
+            status: "ended",
+            endedAt: 9 * MINUTE,
+            elapsedBeforeMs: 8 * MINUTE,
+            runningSince: null,
+        });
+        await storage.save("user-a", ended, 0);
+        jest.setSystemTime(180 * MINUTE);
+
+        expect(await storage.load("user-a")).toEqual(ended);
     });
 
     it("only adds the new points", async () => {
@@ -191,6 +207,10 @@ describe("hike storage", () => {
                     distanceM: null,
                     progressM: "10",
                     heading: 90,
+                    segmentStarts: [1, "2"],
+                    elevation: { gainM: "a lot" },
+                    altitudeM: "high",
+                    speedMps: null,
                 },
             }),
         ]);
@@ -213,6 +233,10 @@ describe("hike storage", () => {
             distanceToRouteM: 35,
             rejoinPoint: C,
             offTrailSince: 900,
+            segmentStarts: [1],
+            elevation: { averageM: 1238, countedM: 1230, gainM: 90, lossM: 0 },
+            altitudeM: 1240,
+            speedMps: 1.1,
             streak: 2,
             position: B,
             heading: 45,
@@ -235,6 +259,9 @@ describe("hike storage", () => {
         ]);
 
         expect(await storage.load("user-a")).toEqual({
+            id: null,
+            startedAt: null,
+            endedAt: null,
             trail: TRAIL,
             status: "paused",
             elapsedBeforeMs: MINUTE,

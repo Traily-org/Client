@@ -1,15 +1,32 @@
-export type HikeStatus = "idle" | "running" | "paused";
+/** `ended`: over, waiting for the walker to save it from its summary. */
+export type HikeStatus = "idle" | "running" | "paused" | "ended";
 
 /** `[longitude, latitude]`, the GeoJSON and MapLibre order. */
 export type LngLat = [number, number];
 
-/** A position given by the GPS (simulated until TRA-76). */
+/** A position given by the GPS, or by the simulator in development. */
 export interface LocationFix {
     lngLat: LngLat;
     /** Radius the real position lies within, in meters. */
     accuracyM: number;
     /** When the position was taken, in ms. */
     timestamp: number;
+    /** Altitude as the phone gives it, in meters, null when unknown. */
+    altitudeM?: number | null;
+    /** Speed measured by the GPS, in m/s, null when unknown. */
+    speedMps?: number | null;
+}
+
+/** Climbs and descents so far (see hike-elevation). */
+export interface HikeElevation {
+    /** Altitude averaged over the last fixes, null when it starts over. */
+    averageM: number | null;
+    /** Altitude the climbs and descents are counted up to. */
+    countedM: number | null;
+    /** Total climb, in meters, null until a fix gives an altitude. */
+    gainM: number | null;
+    /** Total descent, in meters, null until a fix gives an altitude. */
+    lossM: number | null;
 }
 
 /** What the GPS told about the hike so far (see hike-tracking). */
@@ -18,6 +35,12 @@ export interface HikeTracking {
     track: LngLat[];
     /** When each point of the track was taken (fix time, ms). */
     trackTimes: number[];
+    /**
+     * Indexes of the points that start a new stretch of the track, after a
+     * pause: the way made meanwhile is neither drawn nor counted.
+     */
+    segmentStarts: number[];
+    elevation: HikeElevation;
     /** Last fix kept, to tell a glitch from the next one. */
     lastFix: LocationFix | null;
     /** Length of the track, detours included, in meters. */
@@ -43,6 +66,10 @@ export interface HikeTracking {
     position: LngLat | null;
     /** Direction of travel, in degrees clockwise from north. */
     heading: number;
+    /** Smoothed altitude, in meters, null until a fix gives one. */
+    altitudeM: number | null;
+    /** Speed of the last fix, in m/s, null when the GPS gives none. */
+    speedMps: number | null;
 }
 
 /** Trail followed by the hike, picked in the search. */
@@ -54,6 +81,14 @@ export interface HikeTrail {
 }
 
 export interface HikeSession {
+    /**
+     * UUID v4 of the hike on the server too, chosen when it starts so that
+     * its photos can refer to it without network. Null before.
+     */
+    id: string | null;
+    /** When it started, then ended (epoch ms), null before. */
+    startedAt: number | null;
+    endedAt: number | null;
     /** Null until a trail is picked; a hike can't start without one. */
     trail: HikeTrail | null;
     status: HikeStatus;

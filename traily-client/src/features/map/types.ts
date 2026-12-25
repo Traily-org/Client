@@ -124,10 +124,11 @@ export interface MapHike {
      */
     rejoin: [number, number] | null;
     /**
-     * The walker's own track, as the GPS recorded it, detours included:
+     * The walker's own track, as the GPS recorded it, one line per stretch
+     * between pauses, detours included:
      * a thin line over the route, start first.
      */
-    track: [number, number][];
+    track: [number, number][][];
     paused: boolean;
     /**
      * The camera follows the walker. Ignored while paused. Turn it off when

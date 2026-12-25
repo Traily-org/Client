@@ -1,6 +1,10 @@
 import { act, renderHook } from "@testing-library/react-native";
 
-import { endHike, selectHikeTrail, startHike } from "../services/hike-session";
+import {
+    discardHike,
+    selectHikeTrail,
+    startHike,
+} from "../services/hike-session";
 import type { LngLat } from "../types";
 import { useHikeMap } from "./use-hike-map";
 
@@ -34,7 +38,7 @@ describe("useHikeMap compass", () => {
         jest.useFakeTimers();
     });
     afterEach(() => {
-        act(() => endHike());
+        act(() => discardHike());
         jest.useRealTimers();
     });
 
@@ -76,7 +80,7 @@ describe("useHikeMap compass", () => {
         expect(result.current.compassOrientation).toBe("north");
 
         // The hike ends north up; the next one starts.
-        act(() => endHike());
+        act(() => discardHike());
         act(() => {
             selectHikeTrail(TRAIL);
             startHike();

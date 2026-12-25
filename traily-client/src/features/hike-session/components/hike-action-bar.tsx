@@ -45,7 +45,7 @@ export function HikeActionBar({ cornerButtonSize }: HikeActionBarProps) {
     const router = useRouter();
     const session = useHikeSession();
 
-    if (session.status === "idle" && !session.trail) return null;
+    if (!session.trail || session.status === "ended") return null;
 
     // Centered on the corner buttons' content.
     const bottom = insets.bottom + (cornerButtonSize - ROUND_SIZE) / 2;

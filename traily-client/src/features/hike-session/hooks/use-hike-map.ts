@@ -6,9 +6,10 @@ import {
     useOfflineTrailMap,
 } from "@/features/map";
 
+import { useHikeLocation } from "./use-hike-location";
 import { useHikeSession } from "./use-hike-session";
 import { useOffTrailFeedback } from "./use-off-trail-feedback";
-import { useSimulatedLocation } from "./use-simulated-location";
+import { splitTrack } from "../services/hike-tracking";
 import { measureLine, pointAtDistance, sliceLine } from "../services/polyline";
 import type { LngLat } from "../types";
 
@@ -21,14 +22,14 @@ import type { LngLat } from "../types";
  * then stays free until `rejoinRail` (or `recenter`). The map turns towards
  * the way ahead or north up (`orientation`), as the compass button sets it
  * (see `pressCompass`); each hike starts towards the way ahead. Feeds the
- * hike with GPS fixes (simulated until TRA-76) and vibrates when the walker
+ * hike with the phone's positions and vibrates when the walker
  * leaves or rejoins the route, and now and then on a long detour. Keeps
  * offers to keep the map along the picked trail for offline use.
  */
 export function useHikeMap(route: LngLat[] | undefined) {
     const session = useHikeSession();
     const running = session.status === "running";
-    const active = session.status !== "idle";
+    const active = running || session.status === "paused";
     const [following, setFollowing] = useState(true);
     const [onRail, setOnRail] = useState(true);
     const [orientation, setOrientation] = useState<HikeOrientation>("heading");
@@ -49,9 +50,12 @@ export function useHikeMap(route: LngLat[] | undefined) {
         }
     }
 
-    useSimulatedLocation(session.status, route);
+    useHikeLocation(session.status, route);
     useOfflineTrailMap(
-        session.trail && route && route.length >= 2
+        session.trail &&
+            session.status !== "ended" &&
+            route &&
+            route.length >= 2
             ? { id: session.trail.id, name: session.trail.name, route }
             : null,
     );
@@ -73,7 +77,7 @@ export function useHikeMap(route: LngLat[] | undefined) {
             upcomingRoute: sliceLine(line, tracking.progressM, line.length),
             offTrail: tracking.offTrail,
             rejoin: tracking.offTrail ? tracking.rejoinPoint : null,
-            track: tracking.track,
+            track: splitTrack(tracking),
             paused: session.status === "paused",
             following,
             onRail,

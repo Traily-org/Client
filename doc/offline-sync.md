@@ -58,23 +58,27 @@ Si la base ne s'ouvre pas, les photos des lancements précédents restent dans l
 2. L'enregistrer avant `useSyncTriggers` dans `app/(app)/_layout.tsx`, comme `usePhotoSync`.
 3. Ajouter les actions avec `syncEngine.enqueue`.
 
-Exemple pour une session de rando (TRA-80), dont le contrat est dans TRA-93 : le téléphone crée l'identifiant, et `PUT /trail-sessions/{id}` peut être rejoué.
+### Randos
+
+Le téléphone crée l'identifiant de la rando (UUID v4) au départ, et le serveur le réutilise (contrat : TRA-93). `hike-session/services/hike-sync.ts` ajoute trois actions :
+
+| Action | Quand | Envoi |
+| --- | --- | --- |
+| `<id>:start` | au départ, donc avant les photos de la rando | `PUT /trail-sessions/{id}` avec la date de début |
+| `<id>:finish` | « Sauvegarder » dans le résumé | le même `PUT`, avec la trace simplifiée, la distance, le temps de marche, le dénivelé, les dates, la note et la visibilité |
+| `<id>:delete` | « Supprimer » dans le résumé | `DELETE /trail-sessions/{id}` ; 404 est un succès |
+
+Le `PUT` peut être rejoué sans doublon, et la fin suffit si le départ s'est perdu : `finish` n'attend donc pas `start`. `delete` l'attend (`dependsOn`), sinon un départ en retard recréerait la rando.
+
+Entre « Terminer » et le choix du randonneur, la rando reste dans la table `hike`, à l'état `ended` : si l'app est fermée, son résumé revient à la réouverture. Elle quitte le téléphone une fois l'action dans la file.
+
+Une action qui a besoin que la rando existe sur le serveur, comme une observation faite en chemin, dépend de `startActionId(id)` :
 
 ```ts
-syncEngine.registerHandler("hike-start", async (action, { checkActive }) => {
-    checkActive();
-    await apiClient.request(`/trail-sessions/${sessionId(action)}`, {
-        method: "PUT",
-        body: action.payload,
-    });
-});
-
-await syncEngine.enqueue({ id: startId, kind: "hike-start", payload });
-// Sent only once the session exists on the server.
-await syncEngine.enqueue({ id: photoId, kind: "photo", payload: { name }, dependsOn: startId });
+await syncEngine.enqueue({ id, kind, payload, dependsOn: startActionId(hikeId) });
 ```
 
-L'identifiant d'une action est unique dans la file : la création et la fin d'une même session sont deux actions, donc deux identifiants. `HikeSession` est sauvegardée en entier : un identifiant de session ajouté à ce type survit aux redémarrages sans changer la base.
+La trace envoyée est une seule ligne : le trajet fait pendant une pause y apparaît en ligne droite, sans compter dans la distance. Les sentiers de démonstration n'ont pas d'UUID : `trail_id` n'est alors pas envoyé.
 
 ## Pas encore fait
 

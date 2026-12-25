@@ -35,7 +35,7 @@ function makeHike(overrides: Partial<MapHike> = {}): MapHike {
         upcomingRoute: [[6.105, 45.805], ...ROUTE.slice(1)],
         offTrail: false,
         rejoin: null,
-        track: [ROUTE[0]],
+        track: [[ROUTE[0]]],
         paused: false,
         following: true,
         onRail: true,

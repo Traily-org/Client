@@ -1,4 +1,3 @@
-import { useRouter } from "expo-router";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 import { useEffect, useState } from "react";
 import {
@@ -38,12 +37,16 @@ import { withAlpha } from "@/constants/theme-colors";
 import { usePressed } from "@/hooks/use-pressed";
 import { useThemeColors } from "@/hooks/use-theme-colors";
 
+import { useLiveSpeed } from "../hooks/use-hike-location";
 import { useHikeProgress, useHikeSession } from "../hooks/use-hike-session";
+import { useSimulationScenario } from "../hooks/use-simulation-scenario";
 import {
+    formatAltitude,
     formatDirection,
     formatDistanceKm,
     formatDistanceM,
     formatElapsed,
+    formatSpeed,
 } from "../services/hike-metrics";
 import {
     clearHikeTrail,
@@ -54,6 +57,7 @@ import {
 } from "../services/hike-session";
 import { bearingBetween } from "../services/polyline";
 import type { HikeStatus, HikeTracking } from "../types";
+import { HikeLocationBanner } from "./hike-location-banner";
 
 const EXPANDED_WIDTH = 270;
 const COMPACT_HEIGHT = 40;
@@ -78,7 +82,7 @@ function useToneColors(): Record<Tone, string> {
 
 // The time turns amber while paused, so a glance tells whether it counts.
 const STATUS: Record<
-    HikeStatus,
+    Exclude<HikeStatus, "ended">,
     { label: string; tone: Tone; ios: SFSymbol; material: AndroidSymbol }
 > = {
     running: {
@@ -111,7 +115,8 @@ const RESIZE = LinearTransition.duration(RESIZE_MS).easing(EASE_OUT);
 export function HikeStatusCard() {
     const session = useHikeSession();
     const { elapsedMs, distanceKm, progressShare } = useHikeProgress(session);
-    const router = useRouter();
+    const speedMps = useLiveSpeed(session);
+    const simulated = useSimulationScenario() !== "off";
     const [expanded, setExpanded] = useState(false);
     const [confirmingEnd, setConfirmingEnd] = useState(false);
     const offlineMapState = useOfflineMapState();
@@ -120,13 +125,13 @@ export function HikeStatusCard() {
     const tones = useToneColors();
 
     const trail = session.trail;
-    if (!trail) return null;
+    // Once over, the summary takes its place.
+    if (!trail || session.status === "ended") return null;
 
     function handleEnd() {
         setConfirmingEnd(false);
         setExpanded(false);
         endHike();
-        router.push("/hike-summary");
     }
 
     const status = STATUS[session.status];
@@ -229,6 +234,20 @@ export function HikeStatusCard() {
                                 )}
                             />
                         </View>
+                        {session.status !== "idle" && (
+                            <View style={styles.stats}>
+                                <Stat
+                                    label="Vitesse"
+                                    value={formatSpeed(speedMps)}
+                                />
+                                <Stat
+                                    label="Altitude"
+                                    value={formatAltitude(
+                                        session.tracking.altitudeM,
+                                    )}
+                                />
+                            </View>
+                        )}
 
                         <View
                             style={[
@@ -344,10 +363,11 @@ export function HikeStatusCard() {
                                 />
                             </>
                         )}
-                        {/* TODO(gps): drop once the fixes come from the GPS. */}
-                        <Text style={[styles.note, { color: inkMuted }]}>
-                            Position simulée, GPS à venir.
-                        </Text>
+                        {simulated && (
+                            <Text style={[styles.note, { color: inkMuted }]}>
+                                Position simulée.
+                            </Text>
+                        )}
                     </Animated.View>
                 ) : (
                     <View>
@@ -431,6 +451,7 @@ export function HikeStatusCard() {
                     </View>
                 )}
             </Animated.View>
+            <HikeLocationBanner />
             {offTrail && (
                 <OffTrailBanner
                     distance={offTrail}

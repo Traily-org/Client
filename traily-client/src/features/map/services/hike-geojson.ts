@@ -14,7 +14,7 @@ export interface HikeFeatureCollection {
 
 /**
  * Data of the hike source: the part of the route already walked, the
- * walker's own track above it, and off the route, the way back to it. A
+ * walker's own track above it, a line per stretch between pauses, and off the route, the way back to it. A
  * line needs two points: each one shows once the walker has moved, and
  * nothing shows without a hike.
  */
@@ -26,7 +26,10 @@ export function toHikeGeoJSON(
     if (!hike) return { type: "FeatureCollection", features: [] };
     const lines: [HikeLineKind, [number, number][]][] = [
         ["walked", hike.walkedRoute],
-        ["track", hike.track],
+        ...hike.track.map((stretch): [HikeLineKind, [number, number][]] => [
+            "track",
+            stretch,
+        ]),
         ["rejoin", hike.rejoin ? [hike.position.lngLat, hike.rejoin] : []],
     ];
     return {

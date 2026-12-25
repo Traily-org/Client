@@ -36,6 +36,22 @@ export function formatDistanceM(meters: number): string {
     return formatDistanceKm(meters / 1000);
 }
 
+/** Shown in place of a measure the GPS doesn't give. */
+const UNKNOWN = "–";
+
+/** "4,5 km/h", from m/s. */
+export function formatSpeed(mps: number | null): string {
+    if (mps === null) return UNKNOWN;
+    return `${(mps * 3.6).toFixed(1).replace(".", ",")} km/h`;
+}
+
+/** "1 240 m", with the narrow space of French thousands. */
+export function formatAltitude(meters: number | null): string {
+    if (meters === null) return UNKNOWN;
+    const digits = String(Math.round(meters));
+    return `${digits.replace(/\B(?=(\d{3})+$)/g, "\u202f")} m`;
+}
+
 const DIRECTIONS = [
     "au nord",
     "au nord-est",

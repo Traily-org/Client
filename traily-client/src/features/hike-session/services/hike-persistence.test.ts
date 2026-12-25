@@ -7,7 +7,7 @@ import {
     startHikePersistence,
 } from "./hike-persistence";
 import {
-    endHike,
+    discardHike,
     getHikeSession,
     pauseHike,
     recordFix,
@@ -67,7 +67,7 @@ describe("hike persistence", () => {
             save: jest.fn(real.save),
             clear: jest.fn(real.clear),
         };
-        endHike();
+        discardHike();
     });
     afterEach(async () => {
         for (const persistence of started) await persistence.stop();
@@ -77,7 +77,7 @@ describe("hike persistence", () => {
     /** Closes the app and opens it again: nothing left in memory. */
     async function restart(current: HikePersistence) {
         await current.stop();
-        endHike();
+        discardHike();
         await start();
     }
 
@@ -106,7 +106,7 @@ describe("hike persistence", () => {
         selectHikeTrail(TRAIL);
         await settle();
         await app.stop();
-        endHike();
+        discardHike();
 
         const persistence = startHikePersistence(
             "user-a",
@@ -134,7 +134,7 @@ describe("hike persistence", () => {
             await settle();
             const { track } = getHikeSession().tracking;
             await app.stop();
-            endHike();
+            discardHike();
             storage.save.mockClear();
 
             const persistence = startHikePersistence(
@@ -173,7 +173,7 @@ describe("hike persistence", () => {
             async () => storage,
         );
         started.push(second);
-        endHike();
+        discardHike();
         await second.ready;
         await settle();
 
@@ -285,7 +285,7 @@ describe("hike persistence", () => {
         selectHikeTrail(TRAIL);
         startHike();
         await settle();
-        endHike();
+        discardHike();
         await settle();
         expect(storage.clear).toHaveBeenCalledWith("user-a");
 
@@ -302,7 +302,7 @@ describe("hike persistence", () => {
         walkTo(10);
         await settle();
         // All at once, before anything is written.
-        endHike();
+        discardHike();
         selectHikeTrail(TRAIL);
         startHike();
         walkTo(100);
@@ -378,7 +378,7 @@ describe("hike persistence", () => {
         selectHikeTrail(TRAIL);
         await settle();
         await app.stop();
-        endHike();
+        discardHike();
         let loadTrails = () => {};
         const trailsLoaded = new Promise<void>((resolve) => {
             loadTrails = resolve;
