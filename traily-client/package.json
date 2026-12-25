@@ -1,6 +1,6 @@
 {
     "name": "traily-client",
-    "main": "expo-router/entry",
+    "main": "index.ts",
     "version": "1.0.0",
     "packageManager": "pnpm@10.13.1",
     "dependencies": {
@@ -19,6 +19,7 @@
         "expo-haptics": "~57.0.3",
         "expo-image": "~57.0.5",
         "expo-linking": "~57.0.13",
+        "expo-location": "~57.0.24",
         "expo-navigation-bar": "~57.0.3",
         "expo-network": "~57.0.3",
         "expo-router": "~57.0.29",
@@ -28,6 +29,7 @@
         "expo-status-bar": "~57.0.1",
         "expo-symbols": "~57.0.3",
         "expo-system-ui": "~57.0.4",
+        "expo-task-manager": "~57.0.24",
         "expo-web-browser": "~57.0.3",
         "maplibre-gl": "^6.10.0",
         "nativewind": "^4.2.6",

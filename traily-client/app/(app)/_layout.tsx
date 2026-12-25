@@ -24,10 +24,10 @@ function useOfflineData(userId: string | null) {
     useLayoutEffect(() => {
         // Signing out: these screens are about to go.
         if (userId === null && AUTH_REQUIRED) return;
-        const hike = startHikePersistence(
-            userId ?? "anonymous",
-            savedTrails.load(),
-        );
+        const hike = startHikePersistence(userId ?? "anonymous", {
+            loaded: savedTrails.load(),
+            routeOf: (trailId) => savedTrails.get(trailId)?.route,
+        });
         return () => void hike.stop();
     }, [userId]);
 }

@@ -1,5 +1,5 @@
 import { Link } from "expo-router";
-import { Alert, Platform, ScrollView } from "react-native";
+import { Alert, Linking, Platform, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import {
@@ -269,13 +269,28 @@ export function SettingsScreen() {
                     </ListSection>
                 )}
 
-                {/* Development builds only. TODO(gps): keep for the web and
-                    the simulators once the GPS (TRA-76) feeds the hike. */}
+                {Platform.OS === "android" && (
+                    <ListSection title="Randonnée">
+                        <ListRow
+                            label="Enregistrement écran verrouillé"
+                            description="Si ta trace s’interrompt, retire Traily des économies de batterie du téléphone"
+                            icon={{
+                                ios: "battery.100",
+                                material: "battery_alert",
+                            }}
+                            showChevron
+                            onPress={() => void Linking.openSettings()}
+                        />
+                    </ListSection>
+                )}
+
+                {/* Development builds only: walks a trail without going
+                    there, on the web and the simulators. */}
                 {__DEV__ && (
                     <ListSection title="Développement">
                         <ListChoiceRow
                             label="Parcours simulé"
-                            description="Comment la position simulée suit le sentier pendant une rando"
+                            description="Remplace le GPS du téléphone pendant une rando"
                             icon={{
                                 ios: "location.fill",
                                 material: "my_location",
